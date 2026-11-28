@@ -3,7 +3,7 @@
  * session and the shell components (`Header`, `Sidebar`) skip rendering on them — kept in one
  * list so adding a public screen cannot leave the shell half-hidden.
  */
-export const PUBLIC_PATHS: readonly string[] = ["/login", "/register"];
+export const PUBLIC_PATHS: readonly string[] = ["/login", "/register", "/trial"];
 
 /**
  * Screens that need a session but still render without the shell (SCRUM-51/52): `/onboarding`

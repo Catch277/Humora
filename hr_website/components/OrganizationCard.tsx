@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronRight, Landmark, UsersRound } from "lucide-react";
+import { ChevronRight, Landmark, Lock, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useLocale } from "@/components/LocaleProvider";
 import { useProfile } from "@/components/ProfileProvider";
+import { useTrial } from "@/components/TrialModeProvider";
 import { isPublicPath } from "@/lib/publicPaths";
 
 type OrganizationSummary = {
@@ -51,6 +52,7 @@ export default function OrganizationCard({
 }: OrganizationCardProps) {
   const pathname = usePathname();
   const { can } = useProfile();
+  const { isTrial, promptUpgrade } = useTrial();
   const { t } = useLocale();
   const [summary, setSummary] = useState<OrganizationSummary | null>(null);
 
@@ -89,6 +91,19 @@ export default function OrganizationCard({
       </>
     );
 
+    if (isTrial) {
+      return (
+        <button
+          type="button"
+          onClick={() => promptUpgrade("Quản lý tổ chức")}
+          title={`${name} (Cần mua gói)`}
+          className={COMPACT_CARD_CLASS}
+        >
+          {content}
+        </button>
+      );
+    }
+
     return can("organization:manage") ? (
       <Link href="/organization" title={name} className={COMPACT_CARD_CLASS}>
         {content}
@@ -107,7 +122,11 @@ export default function OrganizationCard({
         <span className="truncate">
           {summary?.organization?.name ?? t("organization.cardTitle")}
         </span>
-        <ChevronRight size={14} className="ml-auto shrink-0 text-slate-400" />
+        {isTrial ? (
+          <Lock size={13} className="ml-auto shrink-0 text-amber-500" />
+        ) : (
+          <ChevronRight size={14} className="ml-auto shrink-0 text-slate-400" />
+        )}
       </div>
       <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500">
         {summary?.organization ? (
@@ -128,6 +147,18 @@ export default function OrganizationCard({
       </p>
     </>
   );
+
+  if (isTrial) {
+    return (
+      <button
+        type="button"
+        onClick={() => promptUpgrade("Quản lý tổ chức")}
+        className={`${CARD_CLASS} w-[calc(100%-1.5rem)] text-left`}
+      >
+        {card}
+      </button>
+    );
+  }
 
   return can("organization:manage") ? (
     <Link href="/organization" className={CARD_CLASS}>

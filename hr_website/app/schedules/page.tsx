@@ -33,6 +33,7 @@ import { shiftAssignmentStatusLabel } from "@/lib/i18n/labels";
 import { normalizeForSearch } from "@/lib/searchText";
 import { shiftMinutes } from "@/lib/usecases/shiftAssignmentInput";
 import { isShiftAlreadyOver } from "@/lib/usecases/shiftWindow";
+import { useUrlSearchQuery } from "@/lib/useUrlSearchQuery";
 
 // SCRUM-61 needs `manager_id`: it is what says whether the caller heads the branch.
 type Branch = { id: string; name: string; manager_id: string | null };
@@ -254,6 +255,7 @@ export default function SchedulesPage() {
   const [branchFilter, setBranchFilter] = useState(ALL);
   const [statusFilter, setStatusFilter] = useState<ShiftAssignmentStatus | typeof ALL>(ALL);
   const [query, setQuery] = useState("");
+  useUrlSearchQuery(setQuery);
   const [modal, setModal] = useState<ModalState>(null);
   const [form, setForm] = useState<ScheduleForm>({
     employeeId: "",

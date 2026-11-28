@@ -77,7 +77,7 @@ export default function Navbar() {
             href="/contact?intent=trial"
             className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-[0_6px_16px_-6px_rgba(37,99,235,0.6)] transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
-            Dùng thử miễn phí
+            Dùng thử phần mềm
           </Link>
         </div>
 
@@ -125,7 +125,7 @@ export default function Navbar() {
               onClick={() => setOpen(false)}
               className="rounded-xl bg-blue-600 px-4 py-3 text-center text-sm font-semibold text-white"
             >
-              Dùng thử miễn phí
+              Dùng thử phần mềm
             </Link>
           </div>
         </div>

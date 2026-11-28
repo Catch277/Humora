@@ -53,6 +53,9 @@ const SEARCH_TYPES = new Set<QuickSearchType>([
   "users",
   "requests",
   "shifts",
+  "branches",
+  "facilities",
+  "payslips",
 ]);
 
 export async function GET(request: NextRequest) {

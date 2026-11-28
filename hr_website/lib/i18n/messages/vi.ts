@@ -1238,7 +1238,7 @@ export const vi = {
 
   "payroll.table.employee": "Nhân viên",
   "payroll.table.branch": "Chi nhánh",
-  "payroll.table.regularHours": "Giờ thường",
+  "payroll.table.regularHours": "Giờ hành chính",
   "payroll.table.overtimeHours": "Giờ tăng ca",
   "payroll.table.workAmount": "Lương ca",
   "payroll.table.allowance": "Phụ cấp",

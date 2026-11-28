@@ -66,16 +66,17 @@ const sections: LegalSection[] = [
   },
   {
     id: "dung-thu",
-    title: "Dùng thử miễn phí",
+    title: "Dùng thử phần mềm",
     content: (
       <>
         <P>
-          Khách hàng mới có thể dùng thử miễn phí 14 ngày mà không cần cung cấp thẻ tín dụng. Hết thời gian dùng thử,
-          Khách hàng cần chọn gói và hoàn tất thủ tục để tiếp tục sử dụng.
+          Khách hàng có thể dùng thử phần mềm miễn phí mà không cần cung cấp thẻ tín dụng. Phiên dùng thử sử dụng không
+          gian mẫu riêng biệt với các chức năng cơ bản (xếp lịch làm, nhận chấm công và tính lương); các chức năng nâng
+          cao sẽ được mở khóa khi Khách hàng chọn gói và hoàn tất đăng ký.
         </P>
         <P>
-          Nếu không tiếp tục, tài khoản sẽ được tạm ngưng. Dữ liệu được giữ trong một thời gian hợp lý để Khách hàng
-          có thể xuất hoặc kích hoạt lại, sau đó có thể bị xoá theo mục “Chấm dứt và xử lý dữ liệu”.
+          Dữ liệu chỉnh sửa hoặc thao tác trong phiên dùng thử chỉ phục vụ mục đích trải nghiệm, không được lưu lại sau
+          khi thoát trang và sẽ tự động khôi phục về trạng thái mẫu ban đầu cho các phiên tiếp theo.
         </P>
       </>
     ),

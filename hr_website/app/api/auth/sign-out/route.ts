@@ -28,10 +28,22 @@
 import { NextResponse } from "next/server";
 
 import { SupabaseAuthService } from "@/lib/infrastructure/SupabaseAuthService";
+import { createSupabaseServerClient } from "@/lib/infrastructure/supabaseClient";
+import { isTrialUser } from "@/lib/trial";
 import { SignOutUseCase } from "@/lib/usecases/SignOutUseCase";
 
 export async function POST() {
   try {
+    // Nếu đang đăng xuất khỏi tài khoản dùng thử, khôi phục dữ liệu mẫu trước khi hủy phiên.
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user && isTrialUser(user.id, user.email)) {
+      await supabase.rpc("reset_trial_sandbox");
+    }
+
     const signOut = new SignOutUseCase(new SupabaseAuthService());
     await signOut.execute();
 

@@ -33,6 +33,7 @@ import {
 import { requestStatusLabel, requestTypeLabel } from "@/lib/i18n/labels";
 import type { MessageKey, Translate } from "@/lib/i18n/translate";
 import { getBusinessDay } from "@/lib/usecases/businessDay";
+import { useUrlSearchQuery } from "@/lib/useUrlSearchQuery";
 
 type RequestEntity = {
   id: string;
@@ -209,6 +210,7 @@ export default function RequestsPage() {
   const [tab, setTab] = useState(ALL);
   const [branchFilter, setBranchFilter] = useState(ALL);
   const [query, setQuery] = useState("");
+  useUrlSearchQuery(setQuery);
   const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null);
   const [reason, setReason] = useState("");
   const [reviewingId, setReviewingId] = useState("");

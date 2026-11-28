@@ -22,7 +22,8 @@ const FAQS: FaqItem[] = [
   },
   {
     question: "Dùng thử có mất phí không?",
-    answer: "Không. Bạn không cần nhập thẻ tín dụng để dùng thử.",
+    answer:
+      "Không. Bạn có thể dùng thử phần mềm miễn phí ngay trên trình duyệt với dữ liệu mẫu (xếp lịch làm, nhận chấm công, tính lương) mà không cần nhập thẻ tín dụng.",
   },
 ];
 

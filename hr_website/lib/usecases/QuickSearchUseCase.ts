@@ -27,7 +27,12 @@ export class QuickSearchUseCase {
       query,
       type: input.type,
       total:
-        results.users.length + results.requests.length + results.shifts.length,
+        results.users.length +
+        results.requests.length +
+        results.shifts.length +
+        results.branches.length +
+        results.facilities.length +
+        results.payslips.length,
       ...results,
     };
   }

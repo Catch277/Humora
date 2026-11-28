@@ -896,6 +896,10 @@
           "complaint_status",
           "complaint_resolved_by",
           "complaint_resolved_at",
+          "exception_status",
+          "exception_note",
+          "exception_resolved_by",
+          "exception_resolved_at",
           "verified_by",
           "verified_at",
           "corrected_by",
@@ -966,11 +970,13 @@
           },
           "check_in_photo_url": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Đường dẫn object trong bucket private `attendance-photos` (SCRUM-95), không phải URL công khai. Đọc ảnh qua `GET /api/attendance/{id}/photo?kind=in`."
           },
           "check_out_photo_url": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Đường dẫn object của ảnh ra ca; null khi ca chưa chấm ra hoặc chấm ra trên web. Đọc qua `GET /api/attendance/{id}/photo?kind=out`."
           },
           "worked_seconds": {
             "type": "integer",
@@ -1021,6 +1027,30 @@
             "nullable": true
           },
           "complaint_resolved_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "exception_status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "RESOLVED"
+            ],
+            "nullable": true,
+            "description": "Quyết định của quản lý cho bất thường chấm công (SCRUM-97): null = chưa từng đặt, RESOLVED = đã xử lý, OPEN = mở lại. Không sửa giờ công."
+          },
+          "exception_note": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cách xử lý do quản lý ghi; bắt buộc khi `exception_status = RESOLVED` (ràng buộc `attendance_exception_resolution_check`)."
+          },
+          "exception_resolved_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "exception_resolved_at": {
             "type": "string",
             "format": "date-time",
             "nullable": true
@@ -2181,6 +2211,1984 @@
           "held_for_complaints": {
             "type": "integer",
             "description": "Số phiếu bị giữ lại vì nhân viên còn khiếu nại bảng công chưa xử lý."
+          }
+        }
+      },
+      "DemoPaySalaryInput": {
+        "type": "object",
+        "description": "Thân yêu cầu thêm/sửa một mức lương thử việc (SCRUM-100). Hai cột tổng do SQL tính, không gửi lên.",
+        "required": [
+          "positionCode",
+          "positionTitle",
+          "monthlyHours",
+          "hourlyRate",
+          "effectiveFrom"
+        ],
+        "properties": {
+          "positionCode": {
+            "type": "string",
+            "description": "DIRECTOR, MANAGER, SHIFT_LEAD hoặc BARISTA (danh sách trong `lib/domain/demoSalaryPositions.ts`)."
+          },
+          "positionTitle": {
+            "type": "string",
+            "description": "Tên vị trí hiển thị, lưu nguyên văn (2..80 ký tự)."
+          },
+          "monthlyHours": {
+            "type": "number",
+            "description": "Giờ công chuẩn mỗi tháng, > 0 và ≤ 744, tối đa 2 chữ số thập phân."
+          },
+          "hourlyRate": {
+            "type": "integer",
+            "description": "VND cho một giờ (0..10.000.000)."
+          },
+          "allowanceAmount": {
+            "type": "integer",
+            "description": "Phụ cấp (0..1.000.000.000); thiếu = 0."
+          },
+          "bonusAmount": {
+            "type": "integer",
+            "description": "Thưởng (0..1.000.000.000); thiếu = 0."
+          },
+          "deductionAmount": {
+            "type": "integer",
+            "description": "Khấu trừ (0..1.000.000.000); thiếu = 0. Vượt quá gross trả `400` DEMO_PAY_DEDUCTIONS_EXCEED_GROSS."
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "Ngày bắt đầu áp dụng (YYYY-MM-DD)."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "Tối đa 500 ký tự."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ARCHIVED"
+            ],
+            "description": "Tuỳ chọn: thiếu = ACTIVE khi thêm mới, và giữ nguyên giá trị đang lưu khi sửa."
+          }
+        }
+      },
+      "DemoPaySalary": {
+        "type": "object",
+        "description": "Một dòng `demo_pay_salaries` (SCRUM-100). Dữ liệu mô phỏng: không đi vào phiếu lương, chấm công hay KPI lương thật.",
+        "required": [
+          "id",
+          "organization_id",
+          "position_code",
+          "position_title",
+          "monthly_hours",
+          "hourly_rate",
+          "gross_amount",
+          "net_amount",
+          "effective_from",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position_code": {
+            "type": "string"
+          },
+          "position_title": {
+            "type": "string"
+          },
+          "monthly_hours": {
+            "type": "number"
+          },
+          "hourly_rate": {
+            "type": "integer"
+          },
+          "allowance_amount": {
+            "type": "integer"
+          },
+          "bonus_amount": {
+            "type": "integer"
+          },
+          "deduction_amount": {
+            "type": "integer"
+          },
+          "gross_amount": {
+            "type": "integer",
+            "description": "round(monthly_hours × hourly_rate) + allowance + bonus — do CHECK của CSDL ràng buộc."
+          },
+          "net_amount": {
+            "type": "integer",
+            "description": "gross_amount − deduction_amount."
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PayrollReconciliationRow": {
+        "type": "object",
+        "description": "Một nhân viên trong bản đối soát tháng (SCRUM-99): con số đang lưu cạnh con số tính lại từ bằng chứng.",
+        "required": [
+          "employee_id",
+          "stored_net",
+          "computed_net",
+          "delta",
+          "flags"
+        ],
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "full_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "payslip_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "description": "DRAFT hoặc PUBLISHED; null khi tháng này chưa có phiếu lương nào."
+          },
+          "stored_work_amount": {
+            "type": "integer",
+            "description": "Tiền giờ công đang lưu trên phiếu."
+          },
+          "computed_work_amount": {
+            "type": "integer",
+            "description": "Tiền giờ công tính lại bằng `payroll_work_lines()` — thứ bộ sinh phiếu sẽ ghi."
+          },
+          "stored_allowance": {
+            "type": "integer",
+            "description": "Khoản phụ cấp cố định (AUTO) đang lưu."
+          },
+          "computed_allowance": {
+            "type": "integer",
+            "description": "Phụ cấp cố định theo đơn giá hiệu lực; 0 khi tháng không có ca nào được tính."
+          },
+          "manual_earning": {
+            "type": "integer",
+            "description": "Tổng khoản cộng nhập tay (không gồm ADJUSTMENT)."
+          },
+          "manual_deduction": {
+            "type": "integer",
+            "description": "Tổng khoản trừ nhập tay (không gồm ADJUSTMENT)."
+          },
+          "adjustment_amount": {
+            "type": "integer",
+            "description": "Khoản chốt lương thực nhận (SCRUM-93), có dấu: dương là cộng, âm là trừ."
+          },
+          "stored_net": {
+            "type": "integer"
+          },
+          "computed_net": {
+            "type": "integer"
+          },
+          "delta": {
+            "type": "integer",
+            "description": "computed_net − stored_net."
+          },
+          "shifts_counted": {
+            "type": "integer"
+          },
+          "shifts_skipped": {
+            "type": "integer"
+          },
+          "computed_counted": {
+            "type": "integer"
+          },
+          "computed_skipped": {
+            "type": "integer"
+          },
+          "regular_minutes": {
+            "type": "integer"
+          },
+          "overtime_minutes": {
+            "type": "integer"
+          },
+          "open_shifts": {
+            "type": "integer",
+            "description": "Số ca được tính tới giờ tan ca thay vì có giờ ra thật (SCRUM-94/75)."
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "STALE, MISSING_PAYSLIP, WOULD_REMOVE, NO_ATTENDANCE, NO_RATE, OPEN_SHIFT, MANUAL_ITEMS, ADJUSTMENT, DRAFT, PUBLISHED. Mã lạ vẫn được trả về để màn hình render nguyên văn."
+          }
+        }
+      },
+      "PayrollSyncRow": {
+        "type": "object",
+        "description": "Một dòng của lần đồng bộ lương (SCRUM-99): việc đã (hoặc sẽ) làm và con số trước/sau.",
+        "required": [
+          "employee_id",
+          "action",
+          "reason",
+          "before_net",
+          "after_net",
+          "delta"
+        ],
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "description": "CREATE, REFRESH hoặc SKIP."
+          },
+          "reason": {
+            "type": "string",
+            "description": "MISSING_PAYSLIP, STALE, IN_SYNC, PUBLISHED hoặc NO_ATTENDANCE."
+          },
+          "before_net": {
+            "type": "integer"
+          },
+          "after_net": {
+            "type": "integer"
+          },
+          "delta": {
+            "type": "integer"
+          }
+        }
+      },
+      "DashboardBranchStatistics": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "branch_name",
+          "employee_total",
+          "employee_active",
+          "employee_resigned",
+          "scheduled_total",
+          "no_show_total",
+          "working_employees",
+          "absent_employees",
+          "attendance_total",
+          "on_time",
+          "late",
+          "early_leave",
+          "absent",
+          "incomplete",
+          "revenue_total",
+          "revenue_records",
+          "attendance_rate"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "null là nhóm \"chưa gán chi nhánh\" của chủ sở hữu (SCRUM-63)."
+          },
+          "branch_name": {
+            "type": "string"
+          },
+          "employee_total": {
+            "type": "integer",
+            "description": "Số tài khoản thuộc chi nhánh, mọi vai trò."
+          },
+          "employee_active": {
+            "type": "integer"
+          },
+          "employee_resigned": {
+            "type": "integer",
+            "description": "Số tài khoản đã nghỉ việc (`users.is_active = false`)."
+          },
+          "scheduled_total": {
+            "type": "integer",
+            "description": "Số ca đã xếp trong kỳ (`shift_assignments.status = 'SCHEDULED'`)."
+          },
+          "no_show_total": {
+            "type": "integer",
+            "description": "Số lượt vắng: ca đã xếp, đã tan và không có dòng chấm công nào."
+          },
+          "working_employees": {
+            "type": "integer",
+            "description": "Số người có ít nhất một dòng chấm công trong kỳ (distinct)."
+          },
+          "absent_employees": {
+            "type": "integer",
+            "description": "Số người có ít nhất một lượt vắng (distinct)."
+          },
+          "attendance_total": {
+            "type": "integer",
+            "description": "Số dòng chấm công đã ghi trong kỳ."
+          },
+          "on_time": {
+            "type": "integer"
+          },
+          "late": {
+            "type": "integer"
+          },
+          "early_leave": {
+            "type": "integer"
+          },
+          "absent": {
+            "type": "integer",
+            "description": "Số dòng chấm công có trạng thái `ABSENT` (không gồm `no_show_total`)."
+          },
+          "incomplete": {
+            "type": "integer"
+          },
+          "revenue_total": {
+            "type": "number",
+            "description": "Doanh thu đã chốt trong kỳ: `close_amount - open_amount`."
+          },
+          "revenue_records": {
+            "type": "integer"
+          },
+          "attendance_rate": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tỷ lệ đi làm (%) = đã chấm công / (đã chấm công + lượt vắng); null khi kỳ không có dữ liệu."
+          }
+        }
+      },
+      "DashboardStatistics": {
+        "type": "object",
+        "required": [
+          "period",
+          "date",
+          "range",
+          "generated_at",
+          "revenue",
+          "attendance",
+          "workforce",
+          "branches",
+          "totals"
+        ],
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "day",
+              "month",
+              "year"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "range": {
+            "type": "object",
+            "required": [
+              "start_at",
+              "end_at",
+              "start_date",
+              "end_date"
+            ],
+            "properties": {
+              "start_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "start_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "end_date": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revenue": {
+            "type": "object",
+            "required": [
+              "series",
+              "total",
+              "record_count",
+              "previous_total",
+              "percentage_change",
+              "by_branch"
+            ],
+            "properties": {
+              "series": {
+                "type": "array",
+                "description": "Mỗi mốc thời gian một điểm đã lấp 0: `YYYY-MM-DD` cho kỳ ngày/tháng, `YYYY-MM` cho kỳ năm.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "bucket",
+                    "total_revenue",
+                    "record_count"
+                  ],
+                  "properties": {
+                    "bucket": {
+                      "type": "string"
+                    },
+                    "total_revenue": {
+                      "type": "number"
+                    },
+                    "record_count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "number"
+              },
+              "record_count": {
+                "type": "integer"
+              },
+              "previous_total": {
+                "type": "number"
+              },
+              "percentage_change": {
+                "type": "number",
+                "nullable": true,
+                "description": "null khi kỳ trước chưa có ca nào được chốt."
+              },
+              "by_branch": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "branch_id",
+                    "branch_name",
+                    "total_revenue",
+                    "record_count"
+                  ],
+                  "properties": {
+                    "branch_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "branch_name": {
+                      "type": "string"
+                    },
+                    "total_revenue": {
+                      "type": "number"
+                    },
+                    "record_count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "attendance": {
+            "type": "object",
+            "required": [
+              "recorded",
+              "on_time",
+              "late",
+              "early_leave",
+              "absent",
+              "incomplete",
+              "no_show",
+              "total",
+              "attendance_rate"
+            ],
+            "properties": {
+              "recorded": {
+                "type": "integer"
+              },
+              "on_time": {
+                "type": "integer"
+              },
+              "late": {
+                "type": "integer"
+              },
+              "early_leave": {
+                "type": "integer"
+              },
+              "absent": {
+                "type": "integer",
+                "description": "Dòng chấm công có trạng thái `ABSENT`."
+              },
+              "incomplete": {
+                "type": "integer"
+              },
+              "no_show": {
+                "type": "integer",
+                "description": "Lượt vắng không có dòng chấm công (ca đã tan)."
+              },
+              "total": {
+                "type": "integer"
+              },
+              "attendance_rate": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          },
+          "workforce": {
+            "type": "object",
+            "required": [
+              "total",
+              "active",
+              "resigned",
+              "working",
+              "absent",
+              "active_rate"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "integer"
+              },
+              "resigned": {
+                "type": "integer"
+              },
+              "working": {
+                "type": "integer",
+                "description": "Số người đi làm trong kỳ (distinct)."
+              },
+              "absent": {
+                "type": "integer",
+                "description": "Số người có ít nhất một lượt vắng (distinct)."
+              },
+              "active_rate": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardBranchStatistics"
+            }
+          },
+          "totals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardBranchStatistics"
+              }
+            ],
+            "description": "Tổng của phạm vi người gọi đọc được (một chi nhánh nếu đang lọc, toàn tổ chức với chủ sở hữu)."
+          }
+        }
+      },
+      "Customer": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "company_name",
+          "app_name",
+          "contact_email",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company_name": {
+            "type": "string"
+          },
+          "app_name": {
+            "type": "string",
+            "description": "Tên App đăng ký của khách hàng (C4)."
+          },
+          "contact_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email"
+          },
+          "contact_phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "tax_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PROSPECT",
+              "ACTIVE",
+              "SUSPENDED",
+              "CHURNED"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CustomerOverview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Customer"
+          }
+        ],
+        "type": "object",
+        "properties": {
+          "active_contracts": {
+            "type": "integer"
+          },
+          "monthly_total": {
+            "type": "number"
+          },
+          "next_end_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        }
+      },
+      "CustomerInput": {
+        "type": "object",
+        "required": [
+          "companyName",
+          "appName",
+          "contactEmail"
+        ],
+        "properties": {
+          "companyName": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "appName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "contactPhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "taxCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PROSPECT",
+              "ACTIVE",
+              "SUSPENDED",
+              "CHURNED"
+            ],
+            "default": "PROSPECT"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        }
+      },
+      "Contract": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "customer_id",
+          "contract_no",
+          "plan_code",
+          "employee_count",
+          "unit_price",
+          "monthly_fee",
+          "billing_cycle",
+          "start_date",
+          "end_date",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contract_no": {
+            "type": "string"
+          },
+          "plan_code": {
+            "type": "string",
+            "enum": [
+              "BASIC",
+              "ADVANCED",
+              "PREMIUM"
+            ]
+          },
+          "employee_count": {
+            "type": "integer"
+          },
+          "unit_price": {
+            "type": "number",
+            "description": "VND/người/tháng."
+          },
+          "monthly_fee": {
+            "type": "number",
+            "description": "Cột sinh trong CSDL: đơn giá × số nhân viên, sàn 400.000 ₫. Không gửi được từ client."
+          },
+          "billing_cycle": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "QUARTERLY",
+              "YEARLY"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "auto_renew": {
+            "type": "boolean"
+          },
+          "reminder_days": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "TERMINATED"
+            ],
+            "description": "Ý định của chủ sở hữu; EXPIRING/EXPIRED được suy ra từ end_date."
+          },
+          "terminated_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "termination_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "renews_contract_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ContractOverview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Contract"
+          }
+        ],
+        "type": "object",
+        "properties": {
+          "customer_name": {
+            "type": "string"
+          },
+          "app_name": {
+            "type": "string"
+          },
+          "contact_email": {
+            "type": "string"
+          },
+          "days_to_end": {
+            "type": "integer"
+          },
+          "effective_status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "EXPIRING",
+              "EXPIRED",
+              "TERMINATED"
+            ]
+          },
+          "cycle_months": {
+            "type": "integer"
+          },
+          "period_amount": {
+            "type": "number"
+          },
+          "last_reminder_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "email_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "ContractInput": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "contractNo",
+          "planCode",
+          "employeeCount",
+          "unitPrice",
+          "startDate",
+          "endDate"
+        ],
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractNo": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "planCode": {
+            "type": "string",
+            "enum": [
+              "BASIC",
+              "ADVANCED",
+              "PREMIUM"
+            ]
+          },
+          "employeeCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "unitPrice": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "billingCycle": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "QUARTERLY",
+              "YEARLY"
+            ],
+            "default": "MONTHLY"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "autoRenew": {
+            "type": "boolean",
+            "default": true
+          },
+          "reminderDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365,
+            "default": 30
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE"
+            ],
+            "default": "ACTIVE"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ContractRenewInput": {
+        "type": "object",
+        "required": [
+          "contractNo",
+          "planCode",
+          "employeeCount",
+          "unitPrice",
+          "startDate",
+          "endDate"
+        ],
+        "properties": {
+          "contractNo": {
+            "type": "string"
+          },
+          "planCode": {
+            "type": "string",
+            "enum": [
+              "BASIC",
+              "ADVANCED",
+              "PREMIUM"
+            ]
+          },
+          "employeeCount": {
+            "type": "integer"
+          },
+          "unitPrice": {
+            "type": "number"
+          },
+          "billingCycle": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "QUARTERLY",
+              "YEARLY"
+            ],
+            "default": "MONTHLY"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Phải sau end_date của hợp đồng cũ."
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "autoRenew": {
+            "type": "boolean",
+            "default": true
+          },
+          "reminderDays": {
+            "type": "integer",
+            "default": 30
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "CustomerEmail": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "customer_id",
+          "direction",
+          "subject",
+          "counterpart_email",
+          "sent_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contract_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "INBOUND",
+              "OUTBOUND",
+              "NOTE"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "counterpart_email": {
+            "type": "string",
+            "format": "email"
+          },
+          "counterpart_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "gmail_thread_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "gmail_message_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "gmail_thread_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ nhận https://mail.google.com/…"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snippet": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CustomerEmailInput": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "subject",
+          "counterpartEmail"
+        ],
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "INBOUND",
+              "OUTBOUND",
+              "NOTE"
+            ],
+            "default": "OUTBOUND"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "counterpartEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "counterpartName": {
+            "type": "string",
+            "nullable": true
+          },
+          "gmailThreadId": {
+            "type": "string",
+            "nullable": true
+          },
+          "gmailMessageId": {
+            "type": "string",
+            "nullable": true
+          },
+          "gmailThreadUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snippet": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "CustomerService": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "customer_id",
+          "service_name",
+          "warranty_start_on",
+          "warranty_months",
+          "warranty_end_on",
+          "maintenance_interval_months",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contract_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "service_name": {
+            "type": "string"
+          },
+          "serial_no": {
+            "type": "string",
+            "nullable": true
+          },
+          "warranty_start_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "warranty_months": {
+            "type": "integer"
+          },
+          "warranty_end_on": {
+            "type": "string",
+            "format": "date",
+            "description": "Cột sinh: warranty_start_on + warranty_months. Không gửi được từ client."
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "description": "0 nghĩa là không bảo trì định kỳ."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ServiceOverview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CustomerService"
+          }
+        ],
+        "type": "object",
+        "properties": {
+          "customer_name": {
+            "type": "string"
+          },
+          "app_name": {
+            "type": "string"
+          },
+          "contact_email": {
+            "type": "string"
+          },
+          "contract_no": {
+            "type": "string",
+            "nullable": true
+          },
+          "last_completed_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "next_due_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "next_planned_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "warranty_state": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "IN_WARRANTY",
+              "EXPIRING",
+              "EXPIRED"
+            ]
+          },
+          "maintenance_state": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "OK",
+              "DUE_SOON",
+              "OVERDUE"
+            ]
+          }
+        }
+      },
+      "CustomerServiceInput": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "serviceName",
+          "warrantyStartOn"
+        ],
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "serviceName": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "serialNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "warrantyStartOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "warrantyMonths": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120,
+            "default": 12
+          },
+          "maintenanceIntervalMonths": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60,
+            "default": 6
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ENDED"
+            ],
+            "default": "ACTIVE"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "MaintenanceVisit": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "service_id",
+          "customer_id",
+          "scheduled_on",
+          "kind",
+          "cost"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scheduled_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "completed_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MAINTENANCE",
+              "REPAIR",
+              "SUPPORT",
+              "TRAINING"
+            ]
+          },
+          "technician": {
+            "type": "string",
+            "nullable": true
+          },
+          "cost": {
+            "type": "number"
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MaintenanceVisitInput": {
+        "type": "object",
+        "required": [
+          "serviceId",
+          "customerId",
+          "scheduledOn"
+        ],
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Phải khớp khách hàng của dịch vụ."
+          },
+          "scheduledOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "completedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Điền ngày này thì summary là bắt buộc."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MAINTENANCE",
+              "REPAIR",
+              "SUPPORT",
+              "TRAINING"
+            ],
+            "default": "MAINTENANCE"
+          },
+          "technician": {
+            "type": "string",
+            "nullable": true
+          },
+          "cost": {
+            "type": "number",
+            "default": 0
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "MaintenanceVisitPatch": {
+        "type": "object",
+        "description": "Chỉ các trường được gửi là được ghi; bỏ trống giữ giá trị đã lưu, null thì xoá.",
+        "properties": {
+          "scheduledOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "completedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MAINTENANCE",
+              "REPAIR",
+              "SUPPORT",
+              "TRAINING"
+            ]
+          },
+          "technician": {
+            "type": "string",
+            "nullable": true
+          },
+          "cost": {
+            "type": "number"
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ReminderItem": {
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "customerId",
+          "customerName",
+          "itemKind",
+          "itemId",
+          "dueOn",
+          "daysLeft"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RENEWAL",
+              "EXPIRY",
+              "MAINTENANCE",
+              "USAGE",
+              "OTHER"
+            ]
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "itemKind": {
+            "type": "string",
+            "enum": [
+              "contract",
+              "service"
+            ]
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemLabel": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "daysLeft": {
+            "type": "integer",
+            "description": "Âm khi ngày đã qua."
+          },
+          "lastSentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        }
+      },
+      "ReminderInput": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "kind",
+          "dueOn"
+        ],
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "serviceId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RENEWAL",
+              "EXPIRY",
+              "MAINTENANCE",
+              "USAGE",
+              "OTHER"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "EMAIL",
+              "PHONE",
+              "MEETING",
+              "IN_PERSON"
+            ],
+            "default": "EMAIL"
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "CustomerReminderLog": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "customer_id",
+          "kind",
+          "due_on",
+          "channel",
+          "sent_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contract_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "service_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RENEWAL",
+              "EXPIRY",
+              "MAINTENANCE",
+              "USAGE",
+              "OTHER"
+            ]
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "EMAIL",
+              "PHONE",
+              "MEETING",
+              "IN_PERSON"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ContractSummary": {
+        "type": "object",
+        "required": [
+          "customers_total",
+          "customers_active",
+          "contracts_active",
+          "contracts_expiring",
+          "contracts_expired",
+          "mrr",
+          "renewals_due_30"
+        ],
+        "properties": {
+          "customers_total": {
+            "type": "integer"
+          },
+          "customers_active": {
+            "type": "integer"
+          },
+          "contracts_active": {
+            "type": "integer"
+          },
+          "contracts_expiring": {
+            "type": "integer"
+          },
+          "contracts_expired": {
+            "type": "integer"
+          },
+          "mrr": {
+            "type": "number",
+            "description": "Tổng phí tháng của hợp đồng đang hiệu lực."
+          },
+          "renewals_due_30": {
+            "type": "integer"
+          }
+        }
+      },
+      "MaintenanceSummary": {
+        "type": "object",
+        "required": [
+          "services_total",
+          "services_active",
+          "in_warranty",
+          "warranty_expired",
+          "due_soon",
+          "overdue",
+          "planned_visits",
+          "overdue_visits"
+        ],
+        "properties": {
+          "services_total": {
+            "type": "integer"
+          },
+          "services_active": {
+            "type": "integer"
+          },
+          "in_warranty": {
+            "type": "integer"
+          },
+          "warranty_expired": {
+            "type": "integer"
+          },
+          "due_soon": {
+            "type": "integer"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "planned_visits": {
+            "type": "integer"
+          },
+          "overdue_visits": {
+            "type": "integer"
+          }
+        }
+      },
+      "CustomerLead": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "company_name",
+          "contact_email",
+          "source",
+          "status",
+          "received_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "company_name": {
+            "type": "string"
+          },
+          "contact_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email"
+          },
+          "contact_phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "employee_count": {
+            "type": "integer",
+            "nullable": true
+          },
+          "plan_interest": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "description": "Nơi yêu cầu đến từ (LANDING, PHONE, …)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "DEMO_SCHEDULED",
+              "CONVERTED",
+              "REJECTED"
+            ]
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "converted_customer_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CustomerLeadInput": {
+        "type": "object",
+        "required": [
+          "companyName",
+          "contactEmail"
+        ],
+        "properties": {
+          "companyName": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactEmail": {
+            "type": "string",
+            "format": "email"
+          },
+          "contactPhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeCount": {
+            "type": "integer",
+            "nullable": true
+          },
+          "planInterest": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "source": {
+            "type": "string",
+            "default": "LANDING"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "DEMO_SCHEDULED",
+              "CONVERTED",
+              "REJECTED"
+            ],
+            "default": "NEW"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "CustomerLeadPatch": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "DEMO_SCHEDULED",
+              "CONVERTED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "convertedCustomerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Khách hàng đã tạo từ yêu cầu này; đánh dấu CONVERTED không tự tạo khách."
           }
         }
       },
@@ -3579,6 +5587,198 @@
         }
       }
     },
+    "/api/services": {
+      "get": {
+        "summary": "List sold services",
+        "description": "Bảo hành và chu kỳ bảo trì của từng dịch vụ đã bán (SCRUM-102, C5). `warrantyEndOn`, `nextDueOn` và\nhai trạng thái được tính trong `get_maintenance_overview()` theo ngày ở Asia/Bangkok.\n",
+        "tags": [
+          "Customer services"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "customer_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NONE",
+                "OK",
+                "DUE_SOON",
+                "OVERDUE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách dịch vụ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceOverview"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được bảo hành/bảo trì."
+          },
+          "500": {
+            "description": "Không tải được danh sách dịch vụ."
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a sold service with warranty",
+        "description": "Ghi nhận dịch vụ/App đã bán. `warrantyEndOn` là cột sinh (`warrantyStartOn + warrantyMonths`) nên\nkhông gửi trong thân yêu cầu; `maintenanceIntervalMonths = 0` nghĩa là không bảo trì định kỳ.\n",
+        "tags": [
+          "Customer services"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerServiceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Dịch vụ đã được ghi nhận.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerService"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được bảo hành/bảo trì."
+          },
+          "500": {
+            "description": "Không tạo được dịch vụ."
+          }
+        }
+      }
+    },
+    "/api/services/{id}": {
+      "put": {
+        "summary": "Update a sold service",
+        "description": "Sửa thời hạn bảo hành, chu kỳ bảo trì hoặc trạng thái theo dõi của một dịch vụ (C5).",
+        "tags": [
+          "Customer services"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerServiceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dịch vụ đã được cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerService"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được bảo hành/bảo trì."
+          },
+          "404": {
+            "description": "Không tìm thấy dịch vụ."
+          },
+          "500": {
+            "description": "Không cập nhật được dịch vụ."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a sold service",
+        "description": "Xoá dịch vụ; lịch sử bảo trì của nó bị xoá theo.",
+        "tags": [
+          "Customer services"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã xoá."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xoá được dịch vụ."
+          },
+          "404": {
+            "description": "Không tìm thấy dịch vụ."
+          },
+          "500": {
+            "description": "Không xoá được dịch vụ."
+          }
+        }
+      }
+    },
     "/api/search": {
       "get": {
         "summary": "Search users, requests, and shifts",
@@ -4739,6 +6939,324 @@
           },
           "500": {
             "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reminders": {
+      "get": {
+        "summary": "Reminder queue",
+        "description": "\"Việc cần làm\" của C5 (SCRUM-102) — **suy ra** từ hợp đồng sắp hết hạn / đã hết hạn, dịch vụ tới\nkỳ bảo trì và bảo hành sắp hết, ghép với lần nhắc gần nhất trong `customer_reminder_logs`. Không có\nbảng hàng đợi và không có cron: danh sách luôn khớp với dữ liệu hiện tại.\n",
+        "tags": [
+          "Reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách việc cần nhắc, sớm nhất trước.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReminderItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được hàng đợi nhắc việc."
+          },
+          "500": {
+            "description": "Không tải được hàng đợi nhắc việc."
+          }
+        }
+      },
+      "post": {
+        "summary": "Log a sent reminder",
+        "description": "Ghi nhận một lần đã nhắc khách (email/điện thoại/gặp). Mỗi việc chỉ ghi một lần mỗi ngày: gửi lại\ntrong cùng ngày trả `409` thay vì tạo hai dòng trùng.\n",
+        "tags": [
+          "Reminders"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã ghi nhận.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReminderLog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới ghi được nhắc việc."
+          },
+          "409": {
+            "description": "Việc này đã được ghi nhận trong hôm nay."
+          },
+          "500": {
+            "description": "Không ghi được nhắc việc."
+          }
+        }
+      }
+    },
+    "/api/payroll/sync": {
+      "post": {
+        "summary": "Đồng bộ lại lương của một tháng",
+        "description": "Làm con số đang lưu khớp lại với bằng chứng (SCRUM-99). Chỉ chủ sở hữu tổ chức (`payroll:manage`).\n\n`apply` thiếu hoặc `false` = **chạy thử**: chỉ trả về kế hoạch, không ghi gì, và `after_net` là con số\nphiếu *sẽ* có (tính bằng chính hàm mà bộ sinh phiếu dùng) nên `delta` là chênh lệch thật. `apply: true`\nmới gọi `generate_payslips` cho từng dòng cần sửa và trả lại con số sau khi ghi. Đây là mặc định có chủ ý\n— một tham số bị quên không được phép tạo lại tiền của cả tháng.\n\nKhông bao giờ bị đụng tới: phiếu **đã phát hành** (`SKIP` / `PUBLISHED`) và phiếu nháp của một tháng\n**không còn ca nào** (`SKIP` / `NO_ATTENDANCE` — `generate_payslips` sẽ xoá nó, một lần đồng bộ thì\nkhông). `employeeId` giới hạn lần chạy vào một người.\n\nCảnh báo có thật: chạy lại bộ sinh phiếu sẽ **xoá khoản `ADJUSTMENT`** (SCRUM-93) của những phiếu bị\ntính lại, vì chênh lệch đó được đo trên số giờ vừa thay đổi. Dòng nào có cờ `ADJUSTMENT` thì chủ sở\nhữu phải nhập lại \"Lương thực nhận\" sau khi đồng bộ.\n",
+        "tags": [
+          "Payroll"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "month"
+                ],
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "example": "2026-10"
+                  },
+                  "apply": {
+                    "type": "boolean",
+                    "description": "true mới thật sự ghi; thiếu = chạy thử."
+                  },
+                  "employeeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Chỉ đồng bộ một nhân viên."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the run did (or would do).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "period_start",
+                    "applied",
+                    "rows",
+                    "changed",
+                    "delta_total"
+                  ],
+                  "properties": {
+                    "period_start": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "applied": {
+                      "type": "boolean"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PayrollSyncRow"
+                      }
+                    },
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "delta_total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "month không phải YYYY-MM, apply không phải boolean, employeeId không phải UUID, hoặc tháng ở tương lai (`PAYROLL_FUTURE_PERIOD`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không đồng bộ được bảng lương (thường là chưa chạy `SCRUM-99_payroll_reconciliation.sql`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payroll/reconciliation": {
+      "get": {
+        "summary": "Đối soát lương của một tháng",
+        "description": "Con số đang lưu đặt cạnh con số tính lại từ bằng chứng (SCRUM-99). Chỉ chủ sở hữu tổ chức\n(`payroll:manage`); `payroll_reconcile` gọi chính `payroll_work_lines()` nên vế \"tính lại\" không thể\nlệch với thứ `generate_payslips` sẽ ghi, và endpoint này **không ghi gì**.\n\nMỗi dòng mang `flags`: `STALE` (phiếu nháp đã lệch số), `MISSING_PAYSLIP` (có giờ công mà chưa có\nphiếu), `PUBLISHED` (tiền đã trả — không sửa), `WOULD_REMOVE` (tháng không còn ca nào nên bộ sinh\nphiếu sẽ xoá phiếu nháp), `NO_RATE`, `NO_ATTENDANCE`, `OPEN_SHIFT` (ca được tính tới giờ tan ca,\nSCRUM-94), `MANUAL_ITEMS`, `ADJUSTMENT` (khoản chốt lương thực nhận, SCRUM-93).\n\n`delta` = `computed_net − stored_net`. `summary.delta_total` chỉ cộng những dòng mà một lần đồng bộ\nthật sự sẽ sửa.\n",
+        "tags": [
+          "Payroll"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "2026-10"
+            },
+            "description": "Tháng cần đối soát (YYYY-MM)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month, row by row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "period_start",
+                    "rows",
+                    "summary"
+                  ],
+                  "properties": {
+                    "period_start": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PayrollReconciliationRow"
+                      }
+                    },
+                    "summary": {
+                      "type": "object",
+                      "required": [
+                        "rows",
+                        "needs_sync",
+                        "delta_total"
+                      ],
+                      "properties": {
+                        "rows": {
+                          "type": "integer"
+                        },
+                        "needs_sync": {
+                          "type": "integer"
+                        },
+                        "delta_total": {
+                          "type": "integer"
+                        },
+                        "missing_payslips": {
+                          "type": "integer"
+                        },
+                        "stale": {
+                          "type": "integer"
+                        },
+                        "missing_rates": {
+                          "type": "integer"
+                        },
+                        "open_shifts": {
+                          "type": "integer"
+                        },
+                        "adjustments": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "month không phải YYYY-MM.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không tải được dữ liệu đối soát (thường là chưa chạy `SCRUM-99_payroll_reconciliation.sql`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6333,6 +8851,561 @@
         }
       }
     },
+    "/api/payroll/demo-salaries": {
+      "get": {
+        "summary": "Danh sách lương thử việc (demo) theo vị trí",
+        "description": "Các mức lương thử việc của tổ chức (SCRUM-100), mới nhất trước. Chỉ chủ sở hữu tổ chức\n(`payroll:manage`) đọc được — RLS `demo_pay_salaries_select_owner` giới hạn ở đúng tổ chức trong phiên.\n\nĐây là **dữ liệu mô phỏng**: một dòng ở đây không đi vào `attendance`, `pay_profiles`, `payslips`, KPI\nlương hay thông báo. Vị trí đầu tiên và mặc định là Giám đốc (`DIRECTOR`).\n",
+        "tags": [
+          "Payroll"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "position",
+            "schema": {
+              "type": "string",
+              "example": "DIRECTOR"
+            },
+            "description": "Lọc theo mã vị trí."
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "ARCHIVED"
+              ]
+            },
+            "description": "Lọc theo trạng thái."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The trial salaries, newest effective date first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DemoPaySalary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "status không thuộc ACTIVE/ARCHIVED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không tải được lương thử việc (thường là chưa chạy `SCRUM-100_demo_pay_salaries.sql`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Thêm một mức lương thử việc",
+        "description": "Thêm một dòng lương demo cho một vị trí (SCRUM-100). `gross_amount` và `net_amount` do SQL tính từ các\nthành phần (`gross = monthly_hours × hourly_rate + allowance + bonus`, `net = gross − deduction`), nên\nclient không gửi và không sửa được hai con số tổng.\n\n`409` khi vị trí đó đã có một dòng cùng `effectiveFrom` (unique index bỏ qua dòng `ARCHIVED`), `400`\nkhi `deduction` vượt gross hoặc vị trí không thuộc danh sách app biết.\n",
+        "tags": [
+          "Payroll"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoPaySalaryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The id of the new row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ, vị trí không hợp lệ, hoặc khấu trừ vượt thu nhập.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vị trí này đã có mức lương thử việc bắt đầu từ ngày đó.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không thêm được lương thử việc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payroll/demo-salaries/{id}": {
+      "patch": {
+        "summary": "Sửa một mức lương thử việc",
+        "description": "Sửa một dòng lương demo đã lưu (SCRUM-100) — **mọi** trường, kể cả `effectiveFrom` và `positionCode`:\nmột bản mô phỏng không có lịch sử trả lương phía sau nên không cần \"xoá rồi tạo lại\" như\n`pay_profiles`. `gross_amount`/`net_amount` vẫn do SQL tính lại, client không gửi hai cột đó.\n",
+        "tags": [
+          "Payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Id của dòng `demo_pay_salaries`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoPaySalaryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The id of the corrected row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ, vị trí không hợp lệ, hoặc khấu trừ vượt thu nhập.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy mức lương thử việc trong tổ chức.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vị trí này đã có một dòng khác bắt đầu từ ngày đó.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không sửa được lương thử việc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Xoá một mức lương thử việc",
+        "description": "Xoá hẳn một dòng lương demo (SCRUM-100). Dòng bị xoá được chép vào `payroll_audit_log`\n(`DELETE_DEMO_PAY_SALARY`) trước trong cùng transaction, nên \"ai đã xoá mức nào\" vẫn trả lời được.\n\nKhông đụng tới đồng tiền nào của phân hệ thật: bảng demo không có phiếu lương hay ca làm việc.\n",
+        "tags": [
+          "Payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "id không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy mức lương thử việc trong tổ chức.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không xoá được lương thử việc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payroll/demo-salaries/{id}/archive": {
+      "post": {
+        "summary": "Ngừng theo dõi một mức lương thử việc",
+        "description": "Đặt `status = 'ARCHIVED'` (SCRUM-100) — lựa chọn ở giữa \"sửa\" và \"xoá\": dòng thôi được tính vào tổng\ntheo dõi của `demo_pay_summary` (chỉ cộng `ACTIVE`) nhưng giữ nguyên các con số, và unique index bỏ qua\ndòng `ARCHIVED` nên cặp (vị trí, ngày hiệu lực) đó lại dùng được cho một dòng mới.\n",
+        "tags": [
+          "Payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The id of the archived row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy mức lương thử việc trong tổ chức.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không ngừng theo dõi được mức lương thử việc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/payroll/demo-salaries/summary": {
+      "get": {
+        "summary": "Số liệu theo dõi lương thử việc",
+        "description": "Tổng hợp cho tab \"Lương thử việc\" (SCRUM-100): số dòng theo trạng thái và tổng gross/net của những\ndòng **đang hiệu lực** (`ACTIVE`), kèm bảng theo vị trí. Tổng do `demo_pay_summary` cộng trong SQL, nên\ncon số trên KPI và con số trên bảng danh sách không thể lệch nhau.\n\nChỉ chủ sở hữu tổ chức (`payroll:manage`). Đây là tiền mô phỏng — không dòng nào ở đây được tính vào\nKPI \"Thực nhận\" của phiếu lương thật, và màn hình nói rõ điều đó bằng nhãn DEMO.\n",
+        "tags": [
+          "Payroll"
+        ],
+        "responses": {
+          "200": {
+            "description": "The monitoring figure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "active_records",
+                    "archived_records",
+                    "gross_total",
+                    "net_total",
+                    "positions"
+                  ],
+                  "properties": {
+                    "active_records": {
+                      "type": "integer"
+                    },
+                    "archived_records": {
+                      "type": "integer"
+                    },
+                    "gross_total": {
+                      "type": "integer",
+                      "description": "Tổng gross của các dòng ACTIVE."
+                    },
+                    "net_total": {
+                      "type": "integer",
+                      "description": "Tổng net của các dòng ACTIVE."
+                    },
+                    "positions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "position_code",
+                          "position_title",
+                          "records",
+                          "gross_total",
+                          "net_total"
+                        ],
+                        "properties": {
+                          "position_code": {
+                            "type": "string"
+                          },
+                          "position_title": {
+                            "type": "string"
+                          },
+                          "records": {
+                            "type": "integer"
+                          },
+                          "gross_total": {
+                            "type": "integer"
+                          },
+                          "net_total": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được quản lý bảng lương.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không tải được số liệu lương thử việc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/organizations": {
       "post": {
         "summary": "Create an organization",
@@ -7516,6 +10589,418 @@
         }
       }
     },
+    "/api/maintenance-visits": {
+      "get": {
+        "summary": "List maintenance visits",
+        "description": "Lịch sử bảo trì / sửa chữa (SCRUM-102, C5). Trạng thái của mỗi lần là **suy ra**: `DONE` khi có\n`completedOn`, `OVERDUE` khi chưa xong mà ngày hẹn đã qua, còn lại là `PLANNED`.\n",
+        "tags": [
+          "Maintenance visits"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "service_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách lần bảo trì.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MaintenanceVisit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được lịch bảo trì."
+          },
+          "500": {
+            "description": "Không tải được lịch bảo trì."
+          }
+        }
+      },
+      "post": {
+        "summary": "Schedule a maintenance visit",
+        "description": "Đặt lịch, hoặc ghi một lần đã làm xong. Một lần đã hoàn tất bắt buộc có `summary` (ít nhất 3 ký tự).\nKhách hàng được lấy theo dịch vụ, không theo thân yêu cầu.\n",
+        "tags": [
+          "Maintenance visits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceVisitInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Lần bảo trì đã được ghi nhận.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceVisit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ, hoặc thiếu `summary` khi đã hoàn tất."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được lịch bảo trì."
+          },
+          "404": {
+            "description": "Không tìm thấy dịch vụ."
+          },
+          "500": {
+            "description": "Không tạo được lần bảo trì."
+          }
+        }
+      }
+    },
+    "/api/maintenance-visits/{id}": {
+      "patch": {
+        "summary": "Complete or reschedule a maintenance visit",
+        "description": "Chỉ ghi các trường được gửi: bỏ trống thì giữ giá trị đã lưu, gửi `null` thì xoá. Hoàn tất một lần\nbảo trì cần `completedOn` và một `summary` (đã có hoặc gửi kèm).\n",
+        "tags": [
+          "Maintenance visits"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceVisitPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lần bảo trì đã được cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceVisit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ, hoặc hoàn tất mà thiếu nội dung."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được lịch bảo trì."
+          },
+          "404": {
+            "description": "Không tìm thấy lần bảo trì."
+          },
+          "500": {
+            "description": "Không cập nhật được lần bảo trì."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a maintenance visit",
+        "description": "Xoá một lần bảo trì ghi nhầm.",
+        "tags": [
+          "Maintenance visits"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã xoá."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xoá được lần bảo trì."
+          },
+          "404": {
+            "description": "Không tìm thấy lần bảo trì."
+          },
+          "500": {
+            "description": "Không xoá được lần bảo trì."
+          }
+        }
+      }
+    },
+    "/api/maintenance/summary": {
+      "get": {
+        "summary": "Warranty and maintenance KPIs",
+        "description": "Chỉ số của `/maintenance`: dịch vụ đang theo dõi, đang trong bảo hành, đã hết bảo hành, bảo trì đến\nhạn (≤ 14 ngày), quá hạn, và số lần bảo trì đã lên lịch / quá hẹn. `get_maintenance_summary()` tính\ntheo ngày ở Asia/Bangkok.\n",
+        "tags": [
+          "Reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "Các chỉ số bảo hành/bảo trì.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được chỉ số bảo hành/bảo trì."
+          },
+          "500": {
+            "description": "Không tải được chỉ số bảo hành/bảo trì."
+          }
+        }
+      }
+    },
+    "/api/leads": {
+      "get": {
+        "summary": "List demo / trial requests",
+        "description": "Hàng đợi yêu cầu demo / dùng thử (SCRUM-101, C3). Đây là *yêu cầu*, không phải khách hàng: chưa có\nhợp đồng, chưa tính doanh thu. Lọc ở server theo trạng thái và từ khoá.\n",
+        "tags": [
+          "Customer leads"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "CONTACTED",
+                "DEMO_SCHEDULED",
+                "CONVERTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách yêu cầu demo, mới nhất trước.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerLead"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được yêu cầu demo."
+          },
+          "500": {
+            "description": "Không tải được yêu cầu demo."
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a demo / trial request",
+        "description": "Ghi một yêu cầu lấy từ form landing hoặc từ cuộc gọi. Trạng thái mặc định là `NEW`.",
+        "tags": [
+          "Customer leads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerLeadInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Yêu cầu đã được ghi nhận.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerLead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới ghi được yêu cầu demo."
+          },
+          "500": {
+            "description": "Không ghi được yêu cầu demo."
+          }
+        }
+      }
+    },
+    "/api/leads/{id}": {
+      "patch": {
+        "summary": "Move a demo request forward",
+        "description": "Đổi trạng thái (mới / đã liên hệ / hẹn demo / đã chuyển thành khách / từ chối) và ghi chú. Đánh dấu\n`CONVERTED` **không** tạo khách hàng: đó là `POST /api/customers`, và id khách được gửi kèm ở đây.\n",
+        "tags": [
+          "Customer leads"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerLeadPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Yêu cầu đã được cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerLead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới sửa được yêu cầu demo."
+          },
+          "404": {
+            "description": "Không tìm thấy yêu cầu demo."
+          },
+          "500": {
+            "description": "Không cập nhật được yêu cầu demo."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a demo request",
+        "description": "Xoá một yêu cầu ghi nhầm.",
+        "tags": [
+          "Customer leads"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã xoá."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xoá được yêu cầu demo."
+          },
+          "404": {
+            "description": "Không tìm thấy yêu cầu demo."
+          },
+          "500": {
+            "description": "Không xoá được yêu cầu demo."
+          }
+        }
+      }
+    },
     "/api/geo/reverse": {
       "get": {
         "summary": "Turn a coordinate into an address",
@@ -8183,6 +11668,818 @@
         }
       }
     },
+    "/api/emails": {
+      "get": {
+        "summary": "List logged e-mails",
+        "description": "Nhật ký trao đổi email với khách (SCRUM-101, C3). Đây là bản ghi do người dùng lưu kèm liên kết\nluồng thư Gmail — ứng dụng không đọc hộp thư. Lọc ở server theo khách, hợp đồng, chiều và từ khoá.\n",
+        "tags": [
+          "Customer emails"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "customer_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contract_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INBOUND",
+                "OUTBOUND",
+                "NOTE"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách email đã ghi nhận.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerEmail"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được nhật ký email."
+          },
+          "500": {
+            "description": "Không tải được nhật ký email."
+          }
+        }
+      },
+      "post": {
+        "summary": "Log an e-mail exchange",
+        "description": "Ghi lại một email đã trao đổi. `gmailThreadUrl` chỉ nhận `https://mail.google.com/…` vì giá trị\nđược render thành liên kết; dán trùng `gmailMessageId` trả `409`.\n",
+        "tags": [
+          "Customer emails"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerEmailInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Email đã được ghi nhận.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerEmail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ (email, liên kết Gmail, thời điểm)."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới ghi được nhật ký email."
+          },
+          "409": {
+            "description": "Email này đã được ghi nhận trước đó."
+          },
+          "500": {
+            "description": "Không ghi được email."
+          }
+        }
+      }
+    },
+    "/api/emails/{id}": {
+      "delete": {
+        "summary": "Delete a logged e-mail",
+        "description": "Xoá một dòng nhật ký ghi nhầm. Không có thao tác sửa — ghi lại đúng thay vì chỉnh lịch sử.",
+        "tags": [
+          "Customer emails"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã xoá."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xoá được nhật ký email."
+          },
+          "404": {
+            "description": "Không tìm thấy email."
+          },
+          "500": {
+            "description": "Không xoá được email."
+          }
+        }
+      }
+    },
+    "/api/dashboard/statistics": {
+      "get": {
+        "summary": "Số liệu tổng hợp cho dashboard nhiều biểu đồ (A5/SCRUM-98)",
+        "description": "Trả về bốn nhóm số liệu của dashboard — doanh thu, chấm công, nhân sự và so sánh theo chi\nnhánh — trong cùng một kỳ (ngày / tháng / năm) và cùng một bộ lọc chi nhánh.\n\nCon số được tổng hợp trong cơ sở dữ liệu qua hai hàm `get_dashboard_operations` và\n`get_dashboard_workforce` (xem `supabase/sql/SCRUM-98_dashboard_statistics.sql`):\n\n- Doanh thu dùng đúng bộ lọc của `GET /api/revenue/report` (chỉ ca đã chốt,\n  `close_amount - open_amount`), nên hai màn hình không thể lệch nhau.\n- \"Vắng\" = số dòng chấm công có trạng thái `ABSENT` **cộng** số ca đã tan mà không có dòng\n  chấm công nào (`no_show`) — cùng quy tắc với màn hình Bảng công.\n- Quản lý chi nhánh chỉ thấy các chi nhánh mình phụ trách (SCRUM-63); chủ sở hữu thấy toàn\n  tổ chức, kể cả nhóm tài khoản chưa gán chi nhánh.\n\nCần quyền `report:view` (`OWNER` / `MANAGER`).",
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "month",
+                "year"
+              ],
+              "default": "month"
+            },
+            "description": "Kỳ cần đọc — `day` là một ngày làm việc, `month` cả tháng, `year` cả năm (theo Asia/Bangkok)."
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "example": "2026-11-15"
+            },
+            "description": "Ngày neo trong kỳ; bỏ trống là hôm nay theo Asia/Bangkok."
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Chỉ đọc một chi nhánh. Bỏ trống là mọi chi nhánh trong phạm vi người gọi."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Số liệu của kỳ, đã lấp đủ các mốc thời gian bằng 0 khi chưa có dữ liệu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardStatistics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số không hợp lệ (period, date hoặc branch_id)."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Vai trò không có `report:view`, hoặc chi nhánh không do người gọi phụ trách."
+          },
+          "404": {
+            "description": "Không tìm thấy chi nhánh trong tổ chức của người gọi."
+          },
+          "500": {
+            "description": "Lỗi không mong đợi (thường là chưa chạy `SCRUM-98_dashboard_statistics.sql`)."
+          }
+        }
+      }
+    },
+    "/api/customers": {
+      "get": {
+        "summary": "List customers",
+        "description": "Sổ khách hàng của tổ chức (SCRUM-101, C4). Dữ liệu đọc từ `get_customer_overview()`, nên mỗi dòng\nkèm số hợp đồng còn hiệu lực, tổng phí tháng và ngày hết hạn gần nhất. Chỉ chủ sở hữu tổ chức\n(`customer:manage`) gọi được; RLS cũng chỉ trả dòng của tổ chức đó.\n",
+        "tags": [
+          "Customers"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PROSPECT",
+                "ACTIVE",
+                "SUSPENDED",
+                "CHURNED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tìm theo tên công ty, tên App hoặc email liên hệ."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách khách hàng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerOverview"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được khách hàng."
+          },
+          "500": {
+            "description": "Không tải được danh sách khách hàng."
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a customer",
+        "description": "Thêm một khách hàng (C4) — tên công ty, tên App đăng ký, người liên hệ và trạng thái.",
+        "tags": [
+          "Customers"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Khách hàng đã được tạo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được khách hàng."
+          },
+          "409": {
+            "description": "Trùng tên công ty hoặc trùng email liên hệ."
+          },
+          "500": {
+            "description": "Không thêm được khách hàng."
+          }
+        }
+      }
+    },
+    "/api/customers/{id}": {
+      "put": {
+        "summary": "Update a customer",
+        "description": "Thay toàn bộ hồ sơ khách hàng (C4). Một khách còn hợp đồng không xoá được nhưng luôn sửa được.",
+        "tags": [
+          "Customers"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hồ sơ đã được cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được khách hàng."
+          },
+          "404": {
+            "description": "Không tìm thấy khách hàng trong tổ chức."
+          },
+          "409": {
+            "description": "Trùng tên công ty hoặc trùng email liên hệ."
+          },
+          "500": {
+            "description": "Không cập nhật được khách hàng."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a customer",
+        "description": "Xoá một khách hàng chưa có hợp đồng. `409` khi còn hợp đồng — dùng trạng thái `CHURNED` (Đã rời)\nđể lưu lịch sử thay vì xoá.\n",
+        "tags": [
+          "Customers"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã xoá."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được khách hàng."
+          },
+          "404": {
+            "description": "Không tìm thấy khách hàng."
+          },
+          "409": {
+            "description": "Khách hàng còn hợp đồng nên không xoá được."
+          },
+          "500": {
+            "description": "Không xoá được khách hàng."
+          }
+        }
+      }
+    },
+    "/api/contracts": {
+      "get": {
+        "summary": "List contracts",
+        "description": "Bảng hợp đồng của tổ chức (SCRUM-101, C4). `expiring` / `expired` là **suy ra** từ `end_date` và\n`reminder_days` của từng hợp đồng, nên lọc theo trạng thái hiệu lực vẫn đúng sau khi ngày trôi qua.\n",
+        "tags": [
+          "Contracts"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "ACTIVE",
+                "EXPIRING",
+                "EXPIRED",
+                "TERMINATED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "customer_id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tìm theo tên công ty, tên App hoặc số hợp đồng."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách hợp đồng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContractOverview"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được hợp đồng."
+          },
+          "500": {
+            "description": "Không tải được danh sách hợp đồng."
+          }
+        }
+      },
+      "post": {
+        "summary": "Record a closed deal",
+        "description": "Ghi nhận một hợp đồng đã chốt (C4). `monthlyFee` **không** nằm trong thân yêu cầu: phí tháng là cột\nsinh trong CSDL (`đơn giá × số nhân viên`, sàn 400.000 ₫), nên khách không thể gửi một con số lệch.\n",
+        "tags": [
+          "Contracts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Hợp đồng đã được tạo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contract"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ (ngày, số nhân viên, đơn giá)."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được hợp đồng."
+          },
+          "409": {
+            "description": "Số hợp đồng này đã tồn tại."
+          },
+          "500": {
+            "description": "Không tạo được hợp đồng."
+          }
+        }
+      }
+    },
+    "/api/contracts/{id}": {
+      "put": {
+        "summary": "Update a contract",
+        "description": "Sửa một hợp đồng chưa chấm dứt (C4). Không sửa được trạng thái ở đây — dùng\n`POST /api/contracts/{id}/terminate` để đóng hợp đồng kèm lý do.\n",
+        "tags": [
+          "Contracts"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hợp đồng đã được cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contract"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được hợp đồng."
+          },
+          "404": {
+            "description": "Không tìm thấy hợp đồng."
+          },
+          "409": {
+            "description": "Hợp đồng đã chấm dứt, hoặc số hợp đồng bị trùng."
+          },
+          "500": {
+            "description": "Không cập nhật được hợp đồng."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a contract",
+        "description": "Xoá hợp đồng tạo nhầm. `409` khi hợp đồng đã có email, dịch vụ hoặc lần nhắc — dùng \"Chấm dứt\".",
+        "tags": [
+          "Contracts"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã xoá."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được hợp đồng."
+          },
+          "404": {
+            "description": "Không tìm thấy hợp đồng."
+          },
+          "409": {
+            "description": "Hợp đồng còn dữ liệu nên không xoá được."
+          },
+          "500": {
+            "description": "Không xoá được hợp đồng."
+          }
+        }
+      }
+    },
+    "/api/contracts/{id}/terminate": {
+      "post": {
+        "summary": "Terminate a contract",
+        "description": "Chấm dứt hợp đồng kèm ngày và lý do (`status = TERMINATED`). Không xoá hàng: hoá đơn, email và lịch\nsử bảo trì vẫn còn. Chấm dứt lần hai trả `409` để lý do đầu tiên không bị ghi đè.\n",
+        "tags": [
+          "Contracts"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "terminatedOn",
+                  "reason"
+                ],
+                "properties": {
+                  "terminatedOn": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2026-06-30"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hợp đồng đã chấm dứt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contract"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ngày hoặc lý do không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được hợp đồng."
+          },
+          "404": {
+            "description": "Không tìm thấy hợp đồng."
+          },
+          "409": {
+            "description": "Hợp đồng đã được chấm dứt trước đó."
+          },
+          "500": {
+            "description": "Không chấm dứt được hợp đồng."
+          }
+        }
+      }
+    },
+    "/api/contracts/{id}/renew": {
+      "post": {
+        "summary": "Renew a contract",
+        "description": "Gia hạn bằng cách tạo một **hợp đồng mới** trỏ về hợp đồng cũ (`renews_contract_id`). Hợp đồng cũ\nkhông bị sửa và tự đọc thành `EXPIRED` khi hết ngày. `startDate` phải sau `end_date` của hợp đồng cũ.\n",
+        "tags": [
+          "Contracts"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRenewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Hợp đồng gia hạn đã được tạo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contract"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ngày bắt đầu không sau ngày kết thúc của hợp đồng cũ, hoặc một trường không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới quản lý được hợp đồng."
+          },
+          "404": {
+            "description": "Không tìm thấy hợp đồng cần gia hạn."
+          },
+          "409": {
+            "description": "Số hợp đồng mới bị trùng."
+          },
+          "500": {
+            "description": "Không gia hạn được hợp đồng."
+          }
+        }
+      }
+    },
+    "/api/contracts/summary": {
+      "get": {
+        "summary": "Contract KPIs",
+        "description": "Chỉ số của `/customers`: số khách, hợp đồng đang hiệu lực, sắp hết hạn, đã hết hạn, MRR và số hợp\nđồng tới hạn gia hạn trong 30 ngày. Tính trong `get_contract_summary()` theo ngày ở Asia/Bangkok.\n",
+        "tags": [
+          "Contracts"
+        ],
+        "responses": {
+          "200": {
+            "description": "Các chỉ số hợp đồng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được chỉ số hợp đồng."
+          },
+          "500": {
+            "description": "Không tải được chỉ số hợp đồng."
+          }
+        }
+      }
+    },
     "/api/chat/sources": {
       "get": {
         "summary": "Liệt kê kho tri thức mà trợ lý AI tra cứu được",
@@ -8710,9 +13007,24 @@
     "/api/auth/sign-in": {
       "post": {
         "summary": "Sign in with email and password",
-        "description": "Exchanges email/password credentials for a Supabase Auth session and writes the session cookies onto the response.",
+        "description": "Exchanges email/password credentials for a Supabase Auth session and writes the session cookies\nonto the response.\n\nThe lifetime of those cookies follows the `humora-session-scope` cookie of the request — the\n\"Ghi nhớ đăng nhập\" box on `/login` (`lib/infrastructure/sessionScope.ts`). `device` (the default,\nand what a client that sends nothing gets) keeps the library's 400-day cookie; `session` writes the\nsame cookies without `maxAge`/`expires`, so closing the browser ends the login. No password is\nstored on either path.\n",
         "tags": [
           "Authentication"
+        ],
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "humora-session-scope",
+            "required": false,
+            "description": "`device` or `session`: whether this browser keeps the session after it closes. Anything else is read as `device`. Not a security boundary — it only decides how long the caller's own browser keeps the caller's own session.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "device",
+                "session"
+              ]
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -9029,7 +13341,7 @@
     "/api/attendance": {
       "get": {
         "summary": "List attendance records",
-        "description": "The Bảng công timesheet (SCRUM-21/22/29). Each row embeds the employee name, the branch\n(with its GPS centre and allowed radius, so the screen can judge the geofence) and the\nshift hours.\n\nRows are written by two clients since SCRUM-68: `POST /api/attendance/check-in` /\n`check-out` on the web (GPS point, no photo) and the mobile app, which also captures the\ncheck-in photo. Reviewing, correcting and verifying stay a web task.\n",
+        "description": "The Bảng công timesheet (SCRUM-21/22/29). Each row embeds the employee name, the branch\n(with its GPS centre and allowed radius, so the screen can judge the geofence) and the\nshift hours.\n\nRows are written by two clients since SCRUM-68: `POST /api/attendance/check-in` /\n`check-out` on the web (GPS point, no photo) and the mobile app, which also captures the\ncheck-in photo. Reviewing, correcting and verifying stay a web task.\n\nA4 history search: filter by `employee_id`, `start_date`/`end_date` and `branch_id` (plus\n`status`), and page with `page`/`page_size`. Paging is opt-in: without either parameter the\nwhole filtered result comes back, which is what the dashboard and `/check-in` rely on. The body\nstays an **array** either way; the exact number of matching rows travels in `X-Total-Count`.\n",
         "tags": [
           "Attendance"
         ],
@@ -9048,7 +13360,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "One employee's history (the review screen's employee picker)."
           },
           {
             "in": "query",
@@ -9081,11 +13394,50 @@
               "format": "date"
             },
             "description": "Inclusive upper bound on `work_date`."
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Trang, bắt đầu từ 1. Gửi `page` hoặc `page_size` để bật phân trang; không gửi cả hai thì trả toàn bộ kết quả."
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200
+            },
+            "description": "Số dòng mỗi trang (mặc định 200 khi chỉ gửi `page`, tối đa 500)."
           }
         ],
         "responses": {
           "200": {
             "description": "The attendance records, most recent work date first.",
+            "headers": {
+              "X-Total-Count": {
+                "description": "Tổng số bản ghi khớp bộ lọc (dùng để phân trang).",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Page": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Page-Size": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9098,7 +13450,7 @@
             }
           },
           "400": {
-            "description": "A filter is not a UUID, not a calendar date, or not a known status.",
+            "description": "A filter is not a UUID, not a calendar date, not a known status, or `page`/`page_size` is out of range.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9328,6 +13680,232 @@
           },
           "500": {
             "description": "An unexpected server error occurred.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/attendance/{id}/photo": {
+      "get": {
+        "summary": "Get a short-lived URL for a check-in or check-out photo",
+        "description": "Trả về một liên kết có chữ ký (60 giây) cho ảnh chấm công đã lưu trong bucket **private**\n`attendance-photos` (SCRUM-95). Dòng bảng công giữ **đường dẫn object**, không giữ URL, nên\ntrình duyệt không đọc được ảnh nếu chưa qua endpoint này.\n\nHai lớp quyết định ai xem được ảnh: dòng `attendance` được đọc qua RLS (một nhân viên chỉ thấy\nbản ghi trong chi nhánh của mình, quản lý thấy tổ chức — SCRUM-60/63), và policy của Storage chỉ\ncho phép ký đúng ảnh **của chính người gọi** hoặc ảnh trong tổ chức của quản lý/chủ sở hữu. Một\nđồng nghiệp cùng chi nhánh thấy dòng công nhưng không lấy được ảnh: `404`.\n\n`kind` chọn ảnh vào ca (`in`, mặc định) hay ảnh ra ca (`out`). Một dòng do web chấm công không\ncó ảnh, nên `404` là câu trả lời bình thường — màn hình hiển thị \"Chưa có ảnh\".\n\nẢnh được lưu 90 ngày (`attendance_photo_retention_days()`); sau thời hạn đó object bị xoá và\nendpoint trả `404` dù dòng bảng công vẫn còn.\n",
+        "tags": [
+          "Attendance"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "ID bản ghi chấm công."
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "in",
+                "out"
+              ],
+              "default": "in"
+            },
+            "description": "Ảnh vào ca (`in`) hoặc ảnh ra ca (`out`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liên kết có chữ ký và thời điểm hết hạn của nó.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "expires_at"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "URL có chữ ký, chỉ dùng được trong 60 giây."
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Thời điểm liên kết hết hiệu lực (UTC)."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ID không phải UUID, hoặc `kind` không phải `in`/`out`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tài khoản chưa có hồ sơ người dùng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không có bản ghi đó, bản ghi không có ảnh loại này, hoặc ảnh không còn trong kho lưu trữ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không ký được liên kết (lỗi kho lưu trữ hoặc cấu hình).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/attendance/{id}/exception": {
+      "patch": {
+        "summary": "Close (or re-open) an abnormal-timekeeping note on one record",
+        "description": "Ghi nhận quyết định của quản lý cho một bất thường chấm công (A4 / SCRUM-97). Các bất thường\n(đi muộn, thiếu giờ ra, ngoài vùng, ngoài lịch, khác ca/chi nhánh đã xếp, gửi muộn, khiếu nại\nchưa xử lý) được **suy ra** ở `lib/usecases/attendanceExceptions.ts` chứ không lưu vào cột; cột\nở đây chỉ lưu **quyết định**: ai, khi nào, vì sao.\n\nTách khỏi `verified_at` (SCRUM-23) là có chủ ý: `verified_at` nói \"bảng công đúng\", còn\n`exception_status = RESOLVED` nói \"bất thường này đã được xem xét và chốt\". Đóng bất thường\n**không sửa** giờ vào/ra, trạng thái hay khoảng cách — muốn sửa số liệu thì dùng\n`PATCH /api/attendance/{id}` (Sửa giờ, có lý do).\n\n`RESOLVED` bắt buộc có `note`; `OPEN` mở lại và xoá ghi chú/người xử lý để dòng không giữ lại\nlời giải thích của một quyết định đã bị huỷ.\n\nQuyền: `attendance:review` (OWNER/MANAGER) và chỉ với chi nhánh người gọi phụ trách (SCRUM-61).\nNhân viên không đóng được bất thường của chính mình — trigger `attendance_guard_exception_resolution`\ntừ chối ở tầng dữ liệu.\n\nKhi đóng, nhân viên nhận thông báo `ATTENDANCE_EXCEPTION_RESOLVED` (nếu chuông đang bật).\n",
+        "tags": [
+          "Attendance"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "ID bản ghi chấm công."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "OPEN",
+                      "RESOLVED"
+                    ],
+                    "description": "RESOLVED đóng bất thường; OPEN mở lại (và xoá ghi chú cũ)."
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "nullable": true,
+                    "example": "Đã kiểm tra camera, nhân viên vào muộn do sự cố xe; trừ 10 phút theo quy định.",
+                    "description": "Bắt buộc khi `status = RESOLVED`; bị bỏ qua (và xoá) khi `OPEN`."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bản ghi sau khi lưu quyết định (kèm `exception_status`, `exception_note`, người và thời điểm xử lý).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attendance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ID không phải UUID, JSON không hợp lệ, `status` lạ, `note` không phải chuỗi, hoặc thiếu ghi chú khi đóng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Vai trò không được xử lý bất thường, hoặc chi nhánh không do người gọi phụ trách.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không có bản ghi đó (hoặc RLS không cho người gọi thấy).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không lưu được quyết định (lỗi máy chủ, hoặc CSDL chưa chạy SCRUM-97).",
             "content": {
               "application/json": {
                 "schema": {

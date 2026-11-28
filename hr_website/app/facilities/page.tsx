@@ -37,6 +37,7 @@ import {
   branchAssetToken,
   nextFacilityAssetCode,
 } from "@/lib/usecases/facilityAssetCode";
+import { useUrlSearchQuery } from "@/lib/useUrlSearchQuery";
 
 // SCRUM-61 needs `manager_id`: it is what says whether the caller heads the branch. SCRUM-67 needs
 // `asset_prefix`: it is the number the asset codes of that branch start with.
@@ -169,6 +170,7 @@ export default function FacilitiesPage() {
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
   const [query, setQuery] = useState("");
+  useUrlSearchQuery(setQuery);
   const [branchFilter, setBranchFilter] = useState(ALL);
   const [categoryFilter, setCategoryFilter] = useState<string | typeof ALL>(ALL);
   const [conditionFilter, setConditionFilter] = useState<FacilityCondition | typeof ALL>(ALL);
