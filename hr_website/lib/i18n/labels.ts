@@ -489,3 +489,23 @@ export function platformActionLabel(
   return labelOf(PLATFORM_ACTION_KEYS, value, t);
 }
 
+/**
+ * Loại ngày lễ (SCRUM-114).
+ *
+ * `holidays.kind` là một từ vựng của app chứ không phải CHECK trong CSDL, nên một mã mà bản build này chưa
+ * biết vẫn hiển thị nguyên văn — `labelOf` đã làm đúng như vậy, và đó là lý do bảng chỉ có ba khóa.
+ */
+export const HOLIDAY_KIND_KEYS: Record<string, MessageKey> = {
+  STATUTORY: "holidayKind.statutory",
+  TRADITIONAL: "holidayKind.traditional",
+  COMPANY: "holidayKind.company",
+};
+
+export function holidayKindLabel(
+  value: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(HOLIDAY_KIND_KEYS, value, t);
+}
+
+

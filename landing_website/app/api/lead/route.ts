@@ -490,7 +490,15 @@ export async function POST(request: Request) {
 
   const inquiryData = (
     typeof inquiry.data === "object" && inquiry.data !== null ? inquiry.data : {}
-  ) as { duplicate?: unknown };
+  ) as { id?: unknown; duplicate?: unknown };
+
+  // One line per submit in the server log: the id that was stored (or the one the 10-minute window returned).
+  // "The form said thanks but nothing is in the queue" is answered by this line plus the SQL in the README.
+  console.log(
+    `submit_platform_inquiry: ${typeof inquiryData.id === "string" ? inquiryData.id : "(no id)"}${
+      inquiryData.duplicate === true ? " (duplicate window)" : ""
+    }`,
+  );
 
   // 2) `trial_leads` — the trial/product side. Best effort: the question is already stored, so a failure here
   // is a log line, never an error the visitor could act on (and never a reason to hide the receipt).

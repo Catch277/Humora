@@ -1954,6 +1954,160 @@
           }
         }
       },
+      "Holiday": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "holiday_date",
+          "name",
+          "kind",
+          "coefficient",
+          "note",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Tổ chức sở hữu lịch ngày lễ (SCRUM-114)."
+          },
+          "holiday_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Ngày lễ (YYYY-MM-DD, ngày nghiệp vụ Asia/Bangkok).",
+            "example": "2026-09-02"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Tên hiển thị trên lịch, lưu nguyên văn.",
+            "example": "Quốc khánh"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`STATUTORY` / `TRADITIONAL` / `COMPANY`. Cột này không có CHECK trong CSDL, nên một mã lạ vẫn hiển thị nguyên văn thay vì làm hỏng dòng.",
+            "example": "STATUTORY"
+          },
+          "coefficient": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Hệ số lương của ngày này — `3` là mức 300% cho ngày lễ. `payroll_work_lines` nhân hệ số này với hệ số tăng ca của ca, nên Tăng ca trong ngày lễ là ×3 × 1,5.",
+            "example": 3
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true
+          },
+          "created_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Người nhập ngày lễ; `null` khi dòng do lịch chuẩn tạo ra."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HolidayWriteRequest": {
+        "type": "object",
+        "required": [
+          "holidayDate",
+          "name",
+          "kind",
+          "coefficient"
+        ],
+        "properties": {
+          "holidayDate": {
+            "type": "string",
+            "format": "date",
+            "description": "YYYY-MM-DD. Mỗi ngày chỉ có một dòng: một ngày đã có trong lịch trả `409`.",
+            "example": "2027-02-06"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "example": "Tết Nguyên Đán (Mùng 1)"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STATUTORY",
+              "TRADITIONAL",
+              "COMPANY"
+            ],
+            "default": "STATUTORY"
+          },
+          "coefficient": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 3,
+            "description": "Hệ số lương của ngày, tối đa 2 chữ số thập phân."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true,
+            "description": "Bỏ trống bằng cách không gửi, gửi `null` hoặc gửi chuỗi rỗng — cả ba đều nghĩa là không có ghi chú."
+          }
+        }
+      },
+      "HolidaySeedRequest": {
+        "type": "object",
+        "required": [
+          "year"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 2100,
+            "example": 2027
+          }
+        }
+      },
+      "HolidaySeedResult": {
+        "type": "object",
+        "required": [
+          "year",
+          "created",
+          "skipped",
+          "hasLunar"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "created": {
+            "type": "integer",
+            "description": "Số ngày lễ vừa được thêm vào lịch."
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Số ngày của năm đã có trong lịch (không bị ghi đè tên hay hệ số người dùng đã sửa)."
+          },
+          "hasLunar": {
+            "type": "boolean",
+            "description": "`false` khi lịch chuẩn chưa có Tết và Giỗ Tổ của năm đó — người dùng nhập tay hai dịp này."
+          }
+        }
+      },
       "ReverseGeocodeResult": {
         "type": "object",
         "required": [
@@ -11675,6 +11829,414 @@
           },
           "500": {
             "description": "Không xoá được yêu cầu demo."
+          }
+        }
+      }
+    },
+    "/api/holidays": {
+      "get": {
+        "summary": "Lịch ngày lễ của tổ chức trong một năm",
+        "description": "Ngày lễ là **dữ liệu của từng tổ chức** (SCRUM-114), không phải một công thức: Tết Nguyên Đán và\nGiỗ Tổ Hùng Vương rơi vào ngày dương lịch khác nhau mỗi năm, nên lịch được nhập/sửa thay vì tính.\n\n`coefficient` là hệ số lương của ngày đó — mặc định `3` (300% theo luật) — và tiền của một ca làm\ntrong ngày lễ được tính bằng `payroll_work_lines`, nhân thêm hệ số tăng ca của hồ sơ lương: một ca\nTăng ca trong ngày lễ là ×3 × 1,5.\n\nMọi vai trò đều đọc được (RLS giới hạn theo tổ chức trong phiên); chỉ chủ sở hữu mới ghi được.\n`year` không truyền thì lấy năm hiện tại theo giờ Asia/Bangkok.\n",
+        "tags": [
+          "Holidays"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "example": 2026
+            },
+            "description": "Năm cần đọc; bỏ trống thì lấy năm hiện tại (Asia/Bangkok)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách ngày lễ của năm, sắp xếp theo ngày.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Holiday"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "year không phải số nguyên, hoặc nằm ngoài 2000–2100.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không thể tải lịch ngày lễ (thường là chưa chạy script khởi tạo bảng).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Thêm một ngày lễ vào lịch",
+        "description": "Thêm một ngày vào lịch của tổ chức (SCRUM-114). Chỉ chủ sở hữu (`holiday:manage`), và RLS lặp lại\nquy tắc đó. Mỗi ngày chỉ có **một** dòng: một ngày đã có trong lịch trả `409`, vì `payroll_work_lines`\nnối theo ngày và hai dòng cho cùng một ngày sẽ nhân hệ số hai lần.\n\n`note` được bỏ trống bằng cách không gửi, gửi `null` hoặc gửi chuỗi rỗng — cả ba đều nghĩa là\n\"không có ghi chú\".\n",
+        "tags": [
+          "Holidays"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayWriteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ngày lễ đã được tạo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Holiday"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Một trường không hợp lệ (tên, ngày, loại hoặc hệ số); thông điệp nêu tên trường.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được sửa lịch ngày lễ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ngày đó đã có trong lịch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không thể lưu ngày lễ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/holidays/{id}": {
+      "patch": {
+        "summary": "Sửa một ngày lễ",
+        "description": "Sửa ngày, tên, loại, hệ số hoặc ghi chú của một ngày trong lịch (SCRUM-114). Chỉ chủ sở hữu.\n\nSửa được **cả ngày**: dời một ngày lễ đã nhập sai là mục đích của endpoint này (xoá rồi tạo lại sẽ\nmất thông tin ai đã nhập). Dời vào một ngày đã có trong lịch trả `409`.\n\nTiền của phiếu lương đã tạo là ảnh chụp, nên sửa lịch không làm thay đổi phiếu đã phát hành — chỉ lần\n\"Tạo bản nháp\" sau đó mới dùng hệ số mới.\n",
+        "tags": [
+          "Holidays"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayWriteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ngày lễ sau khi sửa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Holiday"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id không phải UUID, hoặc một trường không hợp lệ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được sửa lịch ngày lễ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy ngày lễ trong lịch của tổ chức.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ngày mới đã có một ngày lễ khác.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không thể lưu ngày lễ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Xoá một ngày lễ",
+        "description": "Xoá một ngày khỏi lịch (SCRUM-114). Chỉ chủ sở hữu. Không đụng tới phiếu lương: số tiền của phiếu là\nảnh chụp, nên phiếu đã tạo vẫn giữ nguyên — lần tạo bản nháp sau mới thôi áp dụng hệ số ngày lễ.\n",
+        "tags": [
+          "Holidays"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã xoá; trả lại id vừa xoá.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "id không phải UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được sửa lịch ngày lễ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy ngày lễ trong lịch của tổ chức.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không thể xoá ngày lễ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/holidays/seed": {
+      "post": {
+        "summary": "Điền lịch ngày lễ chuẩn của một năm",
+        "description": "\"Tạo lịch chuẩn\" (SCRUM-114): điền các ngày lễ Việt Nam của một năm — Tết Dương lịch, Tết Nguyên\nĐán, Giỗ Tổ Hùng Vương, 30/4, 1/5 và Quốc khánh. Chỉ chủ sở hữu tổ chức.\n\nDanh sách nằm trong SQL (`public.vietnam_holidays`), không nằm trong app, nên màn hình và bộ sinh\nlương không thể lệch nhau về ngày Tết của một năm. Ngày **đã có** trong lịch được bỏ qua — tên và hệ\nsố mà người dùng đã sửa không bị ghi đè — nên gọi lại nhiều lần là vô hại.\n\n`hasLunar` = `false` khi lịch chuẩn chưa có Tết và Giỗ Tổ của năm đó (ngày âm lịch do Chính phủ công\nbố từng năm): màn hình nhắc người dùng nhập tay hai dịp này thay vì im lặng bỏ sót.\n",
+        "tags": [
+          "Holidays"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidaySeedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Số ngày đã thêm và số ngày đã có.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidaySeedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "year thiếu, không phải số nguyên, hoặc ngoài 2000–2100.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới được tạo lịch ngày lễ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Không thể tạo lịch chuẩn (thường là chưa chạy script khởi tạo).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }

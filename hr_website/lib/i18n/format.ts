@@ -241,6 +241,33 @@ export function formatClockTime(
   return match ? `${match[1].padStart(2, "0")}:${match[2]}` : empty;
 }
 
+const MONTH_FORMATS: Record<Locale, Intl.DateTimeFormat> = {
+  vi: new Intl.DateTimeFormat("vi-VN", {
+    timeZone: BUSINESS_TIME_ZONE,
+    month: "long",
+  }),
+  en: new Intl.DateTimeFormat("en-GB", {
+    timeZone: BUSINESS_TIME_ZONE,
+    month: "long",
+  }),
+};
+
+/**
+ * `Tháng 3` (`vi`) / `March` (`en`) for a 1-based month number — the heading of a month card (SCRUM-114).
+ *
+ * It goes through `Intl` because a month name *is* language, but the first letter is capitalised by hand:
+ * `vi-VN` answers `tháng 3`, which reads as a word in a sentence rather than a heading. The day of the month
+ * is fixed at the 15th so no time zone can move the probe into another month.
+ */
+export function formatMonthName(month: number, locale: Locale): string {
+  const safe = Math.min(Math.max(Math.trunc(month), 1), 12);
+  const label = MONTH_FORMATS[locale].format(
+    new Date(Date.UTC(2000, safe - 1, 15, 12)),
+  );
+
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 /** `T2` / `Mon` for a `YYYY-MM-DD` business date. */
 export function weekdayShort(
   value: string | null | undefined,

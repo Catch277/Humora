@@ -2022,4 +2022,73 @@ export const en: Translations = {
   "platformAction.updateSupport": "Updated a support request",
   "platformAction.grantAdmin": "Added an administrator",
   "platformAction.revokeAdmin": "Removed an administrator",
+  // ── Holiday calendar (SCRUM-114) ────────────────────────────────────────────────────────
+  "nav.holidays": "Holidays",
+  "holidayKind.statutory": "Public holiday",
+  "holidayKind.traditional": "Traditional holiday",
+  "holidayKind.company": "Company day off",
+  "holidays.title": "Holiday calendar",
+  "holidays.subtitle":
+    "The days paid at the holiday rate. A shift worked on a holiday is multiplied by ×3, and overtime that day is multiplied again by the rate on the pay profile (×3 × 1.5).",
+  "holidays.loading": "Loading the holiday calendar...",
+  "holidays.loadFailed": "Could not load the holiday calendar.",
+  "holidays.empty": "{year} has no holidays yet.",
+  "holidays.emptyHint":
+    "Press \"Create the standard calendar\" to fill in the Vietnamese holidays, or pick a day on the calendar to add one by hand.",
+  "holidays.previousYear": "Previous year",
+  "holidays.nextYear": "Next year",
+  "holidays.summary.days": "Holidays this year",
+  "holidays.summary.traditional": "Traditional holidays",
+  "holidays.summary.next": "Next holiday",
+  "holidays.summary.nextIn": "in {days} days",
+  "holidays.summary.nextToday": "Today",
+  "holidays.summary.none": "No holidays left this year",
+  "holidays.summary.coefficient": "Holiday rate",
+  "holidays.summary.coefficientHint":
+    "Overtime on a holiday is multiplied again by the overtime rate.",
+  "holidays.seed.action": "Create the standard calendar",
+  "holidays.seed.running": "Creating...",
+  "holidays.seed.done":
+    "Added {created} holidays, skipped {skipped} that already existed.",
+  "holidays.seed.noLunar":
+    "The standard calendar has no Tết or Hùng Kings' Commemoration for {year} yet: add those two by hand.",
+  "holidays.seed.failed": "Could not create the standard holiday calendar.",
+  "holidays.add.action": "Add a holiday",
+  "holidays.list.title": "Holiday list",
+  "holidays.list.count": "{count} days",
+  "holidays.table.date": "Date",
+  "holidays.table.name": "Holiday",
+  "holidays.table.kind": "Type",
+  "holidays.table.coefficient": "Rate",
+  "holidays.table.note": "Note",
+  "holidays.table.open": "View",
+
+  "holidays.month.count": "{count} holidays",
+  "holidays.form.createTitle": "Add a holiday",
+  "holidays.form.editTitle": "Edit the holiday",
+  "holidays.form.date": "Date",
+  "holidays.form.name": "Holiday name",
+  "holidays.form.namePlaceholder": "Lunar New Year (day one)",
+  "holidays.form.kind": "Holiday type",
+  "holidays.form.coefficient": "Salary rate",
+  "holidays.form.coefficientHint":
+    "3 is the statutory 300% for a holiday. Overtime that day is multiplied again by the overtime rate.",
+  "holidays.form.note": "Note",
+  "holidays.form.notePlaceholder":
+    "e.g. a compensatory day off announced by the Government",
+  "holidays.form.save": "Save the holiday",
+  "holidays.form.failed": "Could not save the holiday.",
+  "holidays.delete.action": "Delete the holiday",
+  "holidays.delete.title": "Delete this holiday?",
+  "holidays.delete.body":
+    "{date} will no longer be paid at the holiday rate. Existing payslips keep their figures; the next draft is the first to change.",
+  "holidays.delete.failed": "Could not delete the holiday.",
+  "holidays.coefficientChip": "×{value}",
+  "holidays.legend.title": "Legend",
+  "holidays.legend.holiday": "Holiday",
+  "holidays.legend.weekend": "Weekend",
+  "holidays.legend.pick": "Pick a day to add",
+  "holidays.viewOnlyHint":
+    "Only the organization's owner can edit the holiday calendar.",
+
 } as const;

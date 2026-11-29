@@ -5,6 +5,7 @@ import {
   Briefcase,
   Building2,
   CalendarRange,
+  CalendarDays,
   CircleDollarSign,
   ClipboardCheck,
   FileText,
@@ -100,6 +101,9 @@ export const NAV_GROUPS: readonly NavigationGroup[] = [
     items: [
       { labelKey: "nav.staff", href: "/staff", icon: UsersRound },
       { labelKey: "nav.payroll", href: "/payroll", icon: Banknote },
+      // SCRUM-114: the calendar the payroll coefficient is read from, one link after the money it changes.
+      { labelKey: "nav.holidays", href: "/holidays", icon: CalendarDays },
+
     ],
   },
   {

@@ -94,7 +94,15 @@ export const CAPABILITIES = [
    * screens can be granted differently later; today both are the owner's.
    */
   "maintenance:manage",
+  /**
+   * Lịch ngày lễ (SCRUM-114). Reading is every member's: a holiday is public information, and it is the day
+   * a ca is paid ×3 — an employee holding `holiday:view` is what lets the payroll drawer name that day.
+   * Writing it (`holiday:manage`, below) changes money, so it is the owner's.
+   */
+  "holiday:view",
+  "holiday:manage",
 ] as const;
+
 
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -111,6 +119,9 @@ const EMPLOYEE_CAPABILITIES: readonly Capability[] = [
   // His own payslip (SCRUM-90). RLS narrows `payslips` to `employee_id = auth.uid() and status =
   // 'PUBLISHED'`, so a DRAFT reaches nobody but the owner of the organization.
   "payroll:view",
+  // The holiday calendar (SCRUM-114) is readable by every member and writable by nobody but the owner: it is
+  // how a ×3 day is explained on the payslip, so hiding it from the staff would hide the reason for the pay.
+  "holiday:view",
 
   // An employee does **not** hold `attendance:view` (SCRUM-68): the review screen is the manager's, and
   // their own timesheet lives on `/check-in` (30-day history, same `/api/attendance` under RLS).
@@ -156,6 +167,12 @@ const OWNER_CAPABILITIES: readonly Capability[] = [
    * `/payroll` would only be a button that answers `403`.
    */
   "payroll:manage",
+  /**
+   * The holiday calendar (SCRUM-114). Owner-only, and deliberately not inherited by the manager level: a
+   * holiday row decides what a payslip pays, and `holidays_insert_owner` / `_update_owner` / `_delete_owner`
+   * repeat that in the database, so a manager's button could only answer `403`.
+   */
+  "holiday:manage",
   // SCRUM-101/102: the CRM and its warranty screen. Owner-only — a manager runs the coffee-shop operation,
   // not the software contracts the organization sells.
   "customer:manage",
@@ -196,6 +213,10 @@ export const SCREEN_ACCESS: readonly { path: string; capability: Capability }[] 
   // SCRUM-90 follows the timesheet it pays for: `/check-in` writes the hours, `/attendance` reviews them and
   // `/payroll` turns them into money. Every role opens it; only the owner sees the rates tab and the buttons.
   { path: "/payroll", capability: "payroll:view" },
+  // SCRUM-114: the calendar a payslip is paid against. Every role opens it; the buttons (add / edit / delete /
+  // "Tạo lịch chuẩn") are hidden behind `holiday:manage`, which only the owner holds.
+  { path: "/holidays", capability: "holiday:view" },
+
   { path: "/staff", capability: "staff:manage" },
   { path: "/reports", capability: "report:view" },
   { path: "/notifications", capability: "notification:view" },

@@ -548,7 +548,67 @@ money — because of a real "Tạo bản nháp does nothing" bug:
   ngừng theo dõi / xoá.
 - **Deploy order**: `SCRUM-90` → `SCRUM-100` → the build.
 
+### Lịch ngày lễ Việt Nam + hệ số lương ngày lễ (SCRUM-114)
+
+`supabase/sql/SCRUM-114_holiday_calendar.sql` adds `public.holidays`, the seeded Vietnamese calendar and one
+re-created `payroll_work_lines`. **Run it before the build**, after `SCRUM-51`, `SCRUM-59` and `SCRUM-90/94`.
+
+- **The calendar is data, not a formula.** Tết Nguyên Đán and Giỗ Tổ Hùng Vương are lunar dates the Government
+  announces every year, so computing them in the app would be a second lunisolar calendar that drifts from the
+  notice. `public.holidays` holds `(organization_id, holiday_date, name, kind, coefficient)` with one row per
+  day (`holidays_organization_date_key`); `public.vietnam_holidays(year)` is the standard list as **one literal**
+  (2025–2027 with the published Tết and Giỗ Tổ dates, 2028–2030 fixed-date only).
+- **`kind` has no CHECK** (`STATUTORY` / `TRADITIONAL` / `COMPANY`, the SCRUM-103 lesson): the vocabulary lives in
+  `lib/domain/entities/Holiday.ts` and `holidayKindLabel` renders a code it does not know.
+- **Who may do what**: every member reads the calendar (`holidays_select_members` + `holiday:view` in all three
+  roles — a holiday is public information and it is what explains a ×3 line on a payslip); only the owner writes
+  it (`holidays_*_owner` + `holiday:manage`, not inherited by managers because a holiday row decides money).
+- **Seeding is two functions, not one.** `holidays_seed_year(org, year)` writes rows for the tenant it is given,
+  so it is `security definer` **and revoked** from `public/anon/authenticated` (the SCRUM-70 rule: PostgREST
+  exposes `public` functions, so an un-revoked helper would let any member seed somebody else's calendar).
+  `seed_vietnam_holidays(year)` is the guarded door (`is_organization_owner()`, organization from the session),
+  returns `{year, created, skipped, hasLunar}`, and `on conflict do nothing` means a re-run never overwrites an
+  operator's own name or coefficient. An `after insert` trigger seeds a new tenant (this year + next) and §4
+  backfills the organizations that already exist.
+- **`hasLunar` is the honesty flag**: `false` for a year whose Tết and Giỗ Tổ the script does not know, and the
+  screen then says so instead of quietly leaving out the two most expensive days.
+- **Money**: `payroll_work_lines` joins `public.holidays` and the multiplier **compounds** —
+  `coalesce(holiday_coefficient, 1) * (overtime ? overtime_multiplier : 1)`, so a Tăng ca on a holiday is
+  ×3 × 1,5. The join is `on h.organization_id = a.organization_id and h.holiday_date = a.work_date`: the function
+  is `security definer`, so RLS is bypassed inside it and an unqualified join would read another tenant's
+  calendar — and the date test is what keeps a holiday a read-time lookup rather than something copied onto
+  `attendance`.
+- **The return type must not change.** `payroll_reconcile` (SCRUM-99) is a SQL function that depends on
+  `payroll_work_lines`, so adding a column would need a `drop` that cascades into it: `create or replace`, same
+  ten columns, holiday name never stored (a screen derives it from `GET /api/holidays`).
+- **`payslip_work_lines.multiplier` is widened to `numeric(5,2)`** in the same script. It was `numeric(3,2)` —
+  sized for the overtime rate alone — so a holiday product above 9.99 (×4 with a 5,00 overtime profile) would
+  raise `22003 numeric field overflow` *inside `generate_payslips`* and take the whole month's draft with it.
+- **A payslip is a snapshot**: adding or fixing a holiday changes the *next* `generate_payslips`, so press
+  **Tạo bản nháp** again for the month; a PUBLISHED payslip is frozen (void it and generate again) and the
+  SCRUM-99 reconcile tab reports the difference as `STALE`. `my_pay_estimate` calls the same function, so the
+  mid-month figure of the mobile app follows automatically.
+- **Routes** (`holiday:view` to read, `holiday:manage` to write): `GET /api/holidays?year=YYYY`,
+  `POST /api/holidays`, `PATCH|DELETE /api/holidays/{id}`, `POST /api/holidays/seed`. Parsers live in
+  `app/api/holidays/_lib/holidayRequest.ts`, statuses in `_lib/holidayErrorResponse.ts` (400/404/409), and the
+  field rules in `lib/usecases/holidayInput.ts` — shared by the parser and the use cases, `note` accepts
+  omitted/`null`/`""` because the dialog sends `value || null`. Swagger: `Holiday`, `HolidayWriteRequest`,
+  `HolidaySeedRequest`, `HolidaySeedResult`.
+- **`/holidays`** (`app/holidays/page.tsx` + `components/HolidayCalendar.tsx` + `components/HolidayDialog.tsx`):
+  a red/gold hero (flag colours, no literal hex) with the year arrows and **Tạo lịch chuẩn**, four summary
+  cards, twelve month cards whose every day is a real `<button>` (empty → add, holiday → edit), the year table,
+  and a dialog that is **read-only** for a manager (the calendar is drawn as text, no dead control). Month names
+  come from `formatMonthName` (`lib/i18n/format.ts`) and the calendar maths from `lib/usecases/holidayCalendar.ts`
+  (Monday-first, `Date.UTC` only — no local time zone can move a business date).
+- **Deploy order**: `SCRUM-114` → the build. The app reads no new column of an existing table (`multiplier` only
+  changes precision), so a database without the script simply makes `/holidays` show its own banner while the
+  rest of the app — and payroll, unchanged — keeps working.
+- **Not shipped**: the "Ngày lễ" chip inside the `/payroll` payslip drawer (the multiplier column already prints
+  ×3 / ×4,5, so the drawer can wait), holidays on the `/schedules` week header, per-branch calendars (the table is
+  per organization), and any automatic roll-over of next year's calendar (that needs `pg_cron`).
+
 ## A4 — Chấm công tự động (Automated Timekeeping)
+
 
 The mobile→web timekeeping pipeline: the app records the arrival (face photo, GPS point, ca), the
 **database** owns the rules, and `/attendance` is where a manager reviews, compares against the plan and
@@ -1693,6 +1753,12 @@ deploy.**
   `502`, never a fake success), then `submit_trial_lead` best-effort, and answers `inquiryRecorded`. The contact
   form shows its success card only when that flag is `true`. `customer_leads` is no longer written from outside
   a tenant, and `DEMO_LEAD_ORGANIZATION_ID` no longer exists.
+- **`SCRUM-113_backfill_platform_inquiries.sql`** — one-time, re-runnable import of the pre-SCRUM-110 history:
+  every `trial_leads` row (the form's own ledger) is copied into `platform_inquiries` with `legacy_source` /
+  `legacy_id`, whose unique index makes a second run a no-op. `received_at` keeps the original submission time, so
+  the queue stays chronological, and the fan-out trigger is disabled around the insert — importing history must not
+  ring one bell per row. The app never selects those two columns, so a database without the script cannot answer
+  `42703`; there is no "imported" chip in the UI for the same reason (the entity stays as it was).
 - **Not shipped**: enforcing `SUSPENDED`/`CLOSED` (block sign-in? read-only? — a policy decision), a CAPTCHA on
   the landing form (needs a vendor and keys: ask first), and deleting an inquiry or an audit row.
 

@@ -1295,7 +1295,138 @@ export function getApiDocs() {
               },
             },
           },
+          Holiday: {
+            type: "object",
+            required: [
+              "id",
+              "organization_id",
+              "holiday_date",
+              "name",
+              "kind",
+              "coefficient",
+              "note",
+              "created_by",
+              "created_at",
+              "updated_at",
+            ],
+            properties: {
+              id: { type: "string", format: "uuid" },
+              organization_id: {
+                type: "string",
+                format: "uuid",
+                description: "Tổ chức sở hữu lịch ngày lễ (SCRUM-114).",
+              },
+              holiday_date: {
+                type: "string",
+                format: "date",
+                description: "Ngày lễ (YYYY-MM-DD, ngày nghiệp vụ Asia/Bangkok).",
+                example: "2026-09-02",
+              },
+              name: {
+                type: "string",
+                maxLength: 120,
+                description: "Tên hiển thị trên lịch, lưu nguyên văn.",
+                example: "Quốc khánh",
+              },
+              kind: {
+                type: "string",
+                description:
+                  "`STATUTORY` / `TRADITIONAL` / `COMPANY`. Cột này không có CHECK trong CSDL, nên một mã lạ vẫn hiển thị nguyên văn thay vì làm hỏng dòng.",
+                example: "STATUTORY",
+              },
+              coefficient: {
+                type: "number",
+                minimum: 1,
+                maximum: 10,
+                description:
+                  "Hệ số lương của ngày này — `3` là mức 300% cho ngày lễ. `payroll_work_lines` nhân hệ số này với hệ số tăng ca của ca, nên Tăng ca trong ngày lễ là ×3 × 1,5.",
+                example: 3,
+              },
+              note: { type: "string", maxLength: 300, nullable: true },
+              created_by: {
+                type: "string",
+                format: "uuid",
+                nullable: true,
+                description:
+                  "Người nhập ngày lễ; `null` khi dòng do lịch chuẩn tạo ra.",
+              },
+              created_at: { type: "string", format: "date-time" },
+              updated_at: { type: "string", format: "date-time" },
+            },
+          },
+          HolidayWriteRequest: {
+            type: "object",
+            required: ["holidayDate", "name", "kind", "coefficient"],
+            properties: {
+              holidayDate: {
+                type: "string",
+                format: "date",
+                description:
+                  "YYYY-MM-DD. Mỗi ngày chỉ có một dòng: một ngày đã có trong lịch trả `409`.",
+                example: "2027-02-06",
+              },
+              name: {
+                type: "string",
+                minLength: 2,
+                maxLength: 120,
+                example: "Tết Nguyên Đán (Mùng 1)",
+              },
+              kind: {
+                type: "string",
+                enum: ["STATUTORY", "TRADITIONAL", "COMPANY"],
+                default: "STATUTORY",
+              },
+              coefficient: {
+                type: "number",
+                minimum: 1,
+                maximum: 10,
+                default: 3,
+                description: "Hệ số lương của ngày, tối đa 2 chữ số thập phân.",
+              },
+              note: {
+                type: "string",
+                maxLength: 300,
+                nullable: true,
+                description:
+                  "Bỏ trống bằng cách không gửi, gửi `null` hoặc gửi chuỗi rỗng — cả ba đều nghĩa là không có ghi chú.",
+              },
+            },
+          },
+          HolidaySeedRequest: {
+            type: "object",
+            required: ["year"],
+            properties: {
+              year: {
+                type: "integer",
+                minimum: 2000,
+                maximum: 2100,
+                example: 2027,
+              },
+            },
+          },
+          HolidaySeedResult: {
+            type: "object",
+            required: ["year", "created", "skipped", "hasLunar"],
+            properties: {
+              year: { type: "integer" },
+              created: {
+                type: "integer",
+                description: "Số ngày lễ vừa được thêm vào lịch.",
+              },
+              skipped: {
+                type: "integer",
+                description:
+                  "Số ngày của năm đã có trong lịch (không bị ghi đè tên hay hệ số người dùng đã sửa).",
+              },
+              hasLunar: {
+                type: "boolean",
+                description:
+                  "`false` khi lịch chuẩn chưa có Tết và Giỗ Tổ của năm đó — người dùng nhập tay hai dịp này.",
+              },
+            },
+          },
           ReverseGeocodeResult: {
+
             type: "object",
             required: ["address"],
             properties: {
