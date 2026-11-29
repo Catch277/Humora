@@ -23,6 +23,15 @@ export const SHELL_LESS_PATHS: readonly string[] = [
   "/reset-password",
 ];
 
+/**
+ * The platform administration area (SCRUM-109) is a *plane*, not a screen of the tenant shell: `/admin`
+ * and everything under it renders its own navigation (`components/admin/AdminShell.tsx`) and hides the HR
+ * sidebar/header, so an admin is never looking at two navigations at once.
+ *
+ * It is a **prefix** list — `/admin/companies` must match `/admin` — unlike the two exact-path lists above.
+ */
+export const PLATFORM_PATHS: readonly string[] = ["/admin"];
+
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.includes(pathname);
 }
@@ -30,3 +39,10 @@ export function isPublicPath(pathname: string): boolean {
 export function isShellLessPath(pathname: string): boolean {
   return isPublicPath(pathname) || SHELL_LESS_PATHS.includes(pathname);
 }
+
+export function isPlatformPath(pathname: string): boolean {
+  return PLATFORM_PATHS.some(
+    (base) => pathname === base || pathname.startsWith(`${base}/`),
+  );
+}
+

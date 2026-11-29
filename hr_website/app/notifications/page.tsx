@@ -17,6 +17,7 @@ import {
   PackageSearch,
   RefreshCw,
   Settings2,
+  ShieldCheck,
   Store,
   UsersRound,
   X,
@@ -99,6 +100,8 @@ const CATEGORY_ICONS: Record<NotificationCategory, typeof Bell> = {
   payroll: Banknote,
   // SCRUM-107: the same `Briefcase` the sidebar shows for `/customers`.
   customers: Briefcase,
+  // SCRUM-109/110/111: the platform plane, drawn with the same shield the admin area uses.
+  platform: ShieldCheck,
 };
 
 function statusMessage(
@@ -137,7 +140,7 @@ function mergeChannels(rows: NotificationSetting[]): ChannelToggle[] {
 export default function NotificationsPage() {
   // The shell already knows the role (SCRUM-59); the inbox uses it to decide where a row links — an
   // employee may not open `/attendance`, so their timesheet rows open `/check-in` (SCRUM-68).
-  const { profile } = useProfile();
+  const { profile, isPlatformAdmin } = useProfile();
   const { locale, t } = useLocale();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [total, setTotal] = useState(0);
@@ -599,9 +602,13 @@ export default function NotificationsPage() {
               const group = notificationCategory(item.type);
               const Icon = group ? CATEGORY_ICONS[group] : Bell;
               // Where the row opens, decided through the same screen table `proxy.ts` reads — an
-              // employee's timesheet notice lands on `/check-in`, a manager's on `/attendance`.
+              // employee's timesheet notice lands on `/check-in`, a manager's on `/attendance`. The platform
+              // plane is not in that table (it is not a role's screen), so it is answered by the flag
+              // `/api/auth/session` sends: a non-admin never receives a link into `/admin`.
               const href = notificationHref(item, (path) =>
-                canAccessScreen(profile?.role, path),
+                path.startsWith("/admin")
+                  ? isPlatformAdmin
+                  : canAccessScreen(profile?.role, path),
               );
 
               return (

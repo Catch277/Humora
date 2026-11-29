@@ -2657,6 +2657,155 @@ export function getApiDocs() {
               },
             },
           },
+          PlatformInquiry: {
+            type: "object",
+            required: ["id", "name", "email", "topic", "status", "received_at"],
+            properties: {
+              id: { type: "string", format: "uuid" },
+              name: { type: "string" },
+              email: { type: "string", format: "email" },
+              phone: { type: "string", nullable: true },
+              company_name: { type: "string", nullable: true },
+              message: { type: "string", nullable: true },
+              topic: {
+                type: "string",
+                description: "DEMO | TRIAL | QUOTE | OTHER; mã lạ vẫn hiển thị.",
+              },
+              status: { type: "string", description: "NEW | ANSWERED | CLOSED." },
+              source: { type: "string" },
+              note: { type: "string", nullable: true },
+              received_at: { type: "string", format: "date-time" },
+              handled_by: { type: "string", format: "uuid", nullable: true },
+              handled_at: { type: "string", format: "date-time", nullable: true },
+              created_at: { type: "string", format: "date-time" },
+              updated_at: { type: "string", format: "date-time" },
+            },
+          },
+          PlatformInquiryList: {
+            type: "object",
+            required: ["items", "counts"],
+            properties: {
+              items: {
+                type: "array",
+                items: { $ref: "#/components/schemas/PlatformInquiry" },
+              },
+              counts: {
+                type: "object",
+                description:
+                  "Số câu hỏi theo trạng thái, luôn tính trên toàn bộ hộp thư chứ không theo bộ lọc.",
+                properties: {
+                  NEW: { type: "integer" },
+                  ANSWERED: { type: "integer" },
+                  CLOSED: { type: "integer" },
+                },
+              },
+            },
+          },
+          PlatformSupportRequest: {
+            type: "object",
+            required: [
+              "id",
+              "organization_id",
+              "organization_name",
+              "subject",
+              "message",
+              "status",
+              "created_at",
+            ],
+            properties: {
+              id: { type: "string", format: "uuid" },
+              organization_id: { type: "string", format: "uuid" },
+              organization_name: {
+                type: "string",
+                description: "Ảnh chụp tên công ty tại thời điểm gửi.",
+              },
+              user_id: { type: "string", format: "uuid" },
+              user_name: { type: "string" },
+              user_email: { type: "string", nullable: true },
+              subject: { type: "string" },
+              message: { type: "string" },
+              status: {
+                type: "string",
+                description: "NEW | IN_PROGRESS | ANSWERED | CLOSED.",
+              },
+              resolution: { type: "string", nullable: true },
+              handled_by: { type: "string", format: "uuid", nullable: true },
+              handled_at: { type: "string", format: "date-time", nullable: true },
+              created_at: { type: "string", format: "date-time" },
+              updated_at: { type: "string", format: "date-time" },
+            },
+          },
+
+          PlatformCompany: {
+            type: "object",
+            required: ["id", "name", "status", "employees"],
+            properties: {
+              id: { type: "string", format: "uuid" },
+              name: { type: "string" },
+              status: {
+                type: "string",
+                description:
+                  "ACTIVE | SUSPENDED | CLOSED — báo cáo, chưa chặn truy cập trong bản này.",
+              },
+              status_note: { type: "string", nullable: true },
+              created_at: { type: "string", format: "date-time" },
+              owner_name: { type: "string", nullable: true },
+              owner_email: {
+                type: "string",
+                nullable: true,
+                description: "Chỉ quản trị nền tảng đọc được, qua RPC có kiểm quyền.",
+              },
+              employees: { type: "integer" },
+              managers: { type: "integer" },
+              owners: { type: "integer" },
+              leads: { type: "integer" },
+              open_support: { type: "integer" },
+              last_activity_at: {
+                type: "string",
+                format: "date-time",
+                nullable: true,
+              },
+            },
+          },
+          PlatformAdmin: {
+            type: "object",
+            required: ["user_id", "created_at"],
+            properties: {
+              user_id: { type: "string", format: "uuid" },
+              full_name: { type: "string", nullable: true },
+              email: { type: "string", nullable: true },
+              role: { type: "string", nullable: true },
+              organization_id: { type: "string", format: "uuid", nullable: true },
+              organization_name: { type: "string", nullable: true },
+              note: { type: "string", nullable: true },
+              created_at: { type: "string", format: "date-time" },
+            },
+          },
+          PlatformAdminAction: {
+            type: "object",
+            required: ["id", "action", "entity_type", "created_at"],
+            properties: {
+              id: { type: "integer" },
+              admin_user_id: { type: "string", format: "uuid" },
+              admin_name: { type: "string", nullable: true },
+              admin_email: { type: "string", nullable: true },
+              action: {
+                type: "string",
+                description:
+                  "VIEW_COMPANY | SET_COMPANY_STATUS | UPDATE_INQUIRY | UPDATE_SUPPORT | GRANT_ADMIN | REVOKE_ADMIN.",
+              },
+              entity_type: { type: "string" },
+              entity_id: { type: "string", nullable: true },
+              entity_label: { type: "string", nullable: true },
+              metadata: {
+                type: "object",
+                nullable: true,
+                additionalProperties: true,
+              },
+              created_at: { type: "string", format: "date-time" },
+            },
+          },
+
           ErrorResponse: {
             type: "object",
             required: ["error"],

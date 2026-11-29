@@ -411,3 +411,81 @@ export function employmentTypeLabel(
 ): string {
   return labelOf(EMPLOYMENT_TYPE_KEYS, value, t);
 }
+
+/**
+ * Khu vực quản trị nền tảng (SCRUM-109…112).
+ *
+ * Cùng quy tắc với mọi từ vựng khác trong file này: khóa chứ không phải câu chữ, `t` là tham số **cuối và
+ * tùy chọn**, và một mã lạ hiển thị nguyên văn thay vì làm trống ô — các bảng dưới đây đều có thể nhận một
+ * giá trị do script mới hơn ghi vào.
+ */
+export const PLATFORM_INQUIRY_STATUS_KEYS: Record<string, MessageKey> = {
+  NEW: "inquiryStatus.new",
+  ANSWERED: "inquiryStatus.answered",
+  CLOSED: "inquiryStatus.closed",
+};
+
+export const PLATFORM_INQUIRY_TOPIC_KEYS: Record<string, MessageKey> = {
+  DEMO: "inquiryTopic.demo",
+  TRIAL: "inquiryTopic.trial",
+  QUOTE: "inquiryTopic.quote",
+  OTHER: "inquiryTopic.other",
+};
+
+export const PLATFORM_SUPPORT_STATUS_KEYS: Record<string, MessageKey> = {
+  NEW: "supportStatus.new",
+  IN_PROGRESS: "supportStatus.inProgress",
+  ANSWERED: "supportStatus.answered",
+  CLOSED: "supportStatus.closed",
+};
+
+export const PLATFORM_COMPANY_STATUS_KEYS: Record<string, MessageKey> = {
+  ACTIVE: "companyStatus.active",
+  SUSPENDED: "companyStatus.suspended",
+  CLOSED: "companyStatus.closed",
+};
+
+export const PLATFORM_ACTION_KEYS: Record<string, MessageKey> = {
+  VIEW_COMPANY: "platformAction.viewCompany",
+  SET_COMPANY_STATUS: "platformAction.setCompanyStatus",
+  UPDATE_INQUIRY: "platformAction.updateInquiry",
+  UPDATE_SUPPORT: "platformAction.updateSupport",
+  GRANT_ADMIN: "platformAction.grantAdmin",
+  REVOKE_ADMIN: "platformAction.revokeAdmin",
+};
+
+export function inquiryStatusLabel(
+  value: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(PLATFORM_INQUIRY_STATUS_KEYS, value, t);
+}
+
+export function inquiryTopicLabel(
+  value: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(PLATFORM_INQUIRY_TOPIC_KEYS, value, t);
+}
+
+export function platformSupportStatusLabel(
+  value: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(PLATFORM_SUPPORT_STATUS_KEYS, value, t);
+}
+
+export function companyStatusLabel(
+  value: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(PLATFORM_COMPANY_STATUS_KEYS, value, t);
+}
+
+export function platformActionLabel(
+  value: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(PLATFORM_ACTION_KEYS, value, t);
+}
+

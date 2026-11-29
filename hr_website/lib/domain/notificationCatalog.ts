@@ -32,6 +32,10 @@ export const NOTIFICATION_CATEGORIES = [
   // Khách hàng (SCRUM-107): a demo request filed through the landing form. It is commercial data like the
   // CRM tabs it lands in, so it is its own group rather than a corner of "Tổ chức".
   "customers",
+  // Nền tảng (SCRUM-109/110/111): a question from the landing form and a support thread between an
+  // organization and the platform. Only platform admins receive the first two, which is why they get a group
+  // of their own instead of hiding among a tenant's chips.
+  "platform",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -47,6 +51,7 @@ export const CATEGORY_KEYS: Readonly<Record<NotificationCategory, MessageKey>> =
   organization: "notificationCategory.organization",
   payroll: "notificationCategory.payroll",
   customers: "notificationCategory.customers",
+  platform: "notificationCategory.platform",
 };
 
 /**
@@ -67,6 +72,7 @@ export const CATEGORY_LABELS: Readonly<Record<NotificationCategory, string>> = {
   organization: translateVi(CATEGORY_KEYS.organization),
   payroll: translateVi(CATEGORY_KEYS.payroll),
   customers: translateVi(CATEGORY_KEYS.customers),
+  platform: translateVi(CATEGORY_KEYS.platform),
 };
 
 export interface NotificationTypeMeta {
@@ -168,6 +174,28 @@ export const NOTIFICATION_TYPES: Readonly<Record<string, NotificationTypeMeta>> 
     category: "customers",
   },
 
+  // ── Nền tảng (SCRUM-109/110/111) ───────────────────────────────────────────────────────────────
+  // `platform_inquiries_notify` (SCRUM-110) tells every platform admin that the landing form filed a
+  // question; `submit_platform_support` / `update_platform_support` (SCRUM-111) tell the admins about a
+  // support thread and tell its owner when it moves. `platform_set_organization_status` (SCRUM-112) tells
+  // that organization's owners their company state changed.
+  PLATFORM_INQUIRY_RECEIVED: {
+    key: "notificationType.platformInquiryReceived",
+    category: "platform",
+  },
+  PLATFORM_SUPPORT_RECEIVED: {
+    key: "notificationType.platformSupportReceived",
+    category: "platform",
+  },
+  PLATFORM_SUPPORT_ANSWERED: {
+    key: "notificationType.platformSupportAnswered",
+    category: "platform",
+  },
+  ORGANIZATION_STATUS_CHANGED: {
+    key: "notificationType.organizationStatusChanged",
+    category: "organization",
+  },
+
   // Rows written before SCRUM-70 (the three codes the old screen knew). Kept so an inbox that
   // already carries one still renders a label instead of the raw code.
   REQUEST: { key: "notificationType.legacyRequest", category: "requests" },
@@ -244,6 +272,11 @@ const ENTITY_SCREENS: Readonly<Record<string, readonly string[]>> = {
   payslip: ["/payroll"],
   // SCRUM-107: a demo request is answered in the CRM queue, which is where the owner triages it.
   customer_lead: ["/customers"],
+  // SCRUM-110/111: the platform's own screens. An admin sees these; the owner of an organization that filed
+  // a support request is linked to `/support` instead, which is the half of the conversation they may open.
+  platform_inquiry: ["/admin"],
+  platform_support: ["/admin/support"],
+  platform_support_reply: ["/support"],
 };
 
 export function notificationHref(

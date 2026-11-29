@@ -1568,8 +1568,11 @@ it. Both clients read the same project; the symptom is a missing `organization_i
 ## Form demo ở landing site ghi vào hàng đợi CRM (SCRUM-107)
 
 The landing form (`landing_website`, `/contact`) used to post to `NEXT_PUBLIC_LEAD_ENDPOINT`, which was never
-configured — a submit reached nothing, and `/customers → Yêu cầu demo` only ever held rows an owner typed by
-hand. It now writes one row, through three pieces that each own one thing:
+configured — a submit reached nothing. SCRUM-107 then made it write a `customer_leads` row; **SCRUM-110 moved
+it to `platform_inquiries` instead** (a stranger has no tenant, which is what the section below describes), so
+`/customers → Yêu cầu demo` is now the company's own queue and no landing row arrives there any more. What
+follows is the SCRUM-107/108 shape: how `customer_leads` and that tab work, and why the tenant resolution
+existed.
 
 - **`supabase/sql/SCRUM-107_landing_demo_leads.sql`** (run it before the landing deploy) relaxes one CHECK and
   adds one public door plus one trigger:
@@ -1635,6 +1638,63 @@ Two more things that bit this feature and are worth remembering:
   never installed — so the landing app could not compile at all. Repair the files into one implementation
   instead of merging them: one route, one payload type (`topic` + `website`), and **no `leadIntentOfTopic`** —
   the route maps `topic` → `LANDING_*` itself.
+
+## Nền tảng: quản trị viên, hộp thư landing, hỗ trợ và nhật ký (SCRUM-109…112)
+
+Humora has a plane **above** organizations: a platform administrator reads every company's numbers, answers the
+questions the landing form files, answers the support threads organizations open, and leaves an audit trail.
+Four scripts, run by hand in this order: **`SCRUM-109` → `110` → `111` → `112` → the HR build → the landing
+deploy.**
+
+- **`SCRUM-109_platform_admins.sql`** — `public.platform_admins (user_id, note, created_by, created_at)` and
+  `public.is_platform_admin()` (`security definer`, revoked from `anon`). The privilege is deliberately **not a
+  fourth `users.role`**: `role` is read by `ROLE_CAPABILITIES`, `is_organization_manager/owner()`,
+  `heads_branch()` and every policy, so a new value would rewrite all of them. §5 seeds the first admin from
+  `auth.users` by address and warns (not fails) when that account does not exist. `grant_platform_admin(...)`,
+  `revoke_platform_admin(...)` and `list_platform_admins()` are definer functions that start with
+  `is_platform_admin()`; the last admin cannot be revoked. **No write policy** exists on the table, so a client
+  cannot appoint itself.
+- **`SCRUM-110_platform_inquiries.sql`** — `platform_inquiries` (name, email, phone, company, message, topic,
+  status, note, handled_by/at) with **no `organization_id`**, and `submit_platform_inquiry(...)` → `jsonb
+  {id, duplicate}`: definer, `revoke … from public, anon, authenticated` then `grant … to anon`, fixing
+  `status = 'NEW'` and de-duplicating the same address within 10 minutes. The admin half is
+  `update_platform_inquiry(id, status, note)` (definer, guarded, logs `UPDATE_INQUIRY`), and
+  `platform_inquiries_notify` rings every admin's bell (`PLATFORM_INQUIRY_RECEIVED`, guarded by
+  `to_regprocedure`). No CHECK on `status`/`topic` — the vocabulary lives in
+  `lib/domain/entities/PlatformInquiry.ts` (the SCRUM-103 lesson).
+- **`SCRUM-111_platform_support_and_audit.sql`** — `platform_support_requests` (organization + a **name
+  snapshot**, requester, subject, message, status, resolution) and `platform_admin_actions` (append-only:
+  `admin_user_id, action, entity_type, entity_id, entity_label, metadata`). Doors: `submit_platform_support()`
+  (`is_organization_owner()` only; the company, the name and the e-mail come from the session),
+  `my_support_requests()` (narrowed to `current_organization_id()`, so even an admin reading `/support` sees only
+  their own company), `update_platform_support()` (admin; logs `UPDATE_SUPPORT` and notifies the owner as
+  `platform_support_reply`, which links to `/support` instead of the admin-only queue) and
+  `platform_log_action()`. The log has a SELECT policy and **no** INSERT/UPDATE/DELETE policy: the actor is
+  always `auth.uid()` inside the definer function.
+- **`SCRUM-112_platform_companies.sql`** — `organizations.status` (`ACTIVE`/`SUSPENDED`/`CLOSED`, default
+  `ACTIVE`) plus `status_note` / `status_changed_at`, and two definer functions:
+  `platform_company_overview(search, status)` (the numbers `/admin/companies` prints, including the owner's
+  e-mail from `auth.users` — **this guard must never be removed**: a definer RPC without it reads every tenant)
+  and `platform_set_organization_status(...)` (logs `SET_COMPANY_STATUS`, notifies that organization's owners
+  with `ORGANIZATION_STATUS_CHANGED`). The status is a **report**: no policy reads it, so a suspended company
+  still works until a follow-up decides what suspension means.
+- **App plumbing**: `/api/auth/session` adds `is_platform_admin`; `SupabasePlatformRepository.isAdmin()` answers
+  `false` when the function is missing (`PGRST202`/`42883`), so a database one script behind never breaks the
+  shell. `proxy.ts` gates `/admin*` with `is_platform_admin()` and skips the no-organization onboarding redirect
+  there. `lib/publicPaths.ts` owns `PLATFORM_PATHS`/`isPlatformPath` (a **prefix**), which is what makes
+  `Sidebar`, `Header` and `MobileNav` return `null` on the admin plane; `navigation.ts` gains one
+  `requiresPlatformAdmin` group (`/admin`); `/support` is in `SCREEN_ACCESS` with `organization:manage`; and
+  `components/SignOutButton.tsx` is shared by both shells (extracted from `Header`).
+- **Screens**: `/admin` (inbox + drawer), `/admin/companies` (opening a drawer posts `VIEW_COMPANY`),
+  `/admin/support`, `/admin/audit`, `/admin/admins` (grant by e-mail; self-revoke refused) and the owner's
+  `/support`. `/admin` renders `components/admin/AdminShell.tsx` — its own bar and queue navigation — so an
+  admin never sees two navigations, and a "Về hệ thống HR" link keeps the company dashboard one click away.
+- **Landing**: `/api/lead` calls `submit_platform_inquiry` **first** (that row is the receipt; a failure is a
+  `502`, never a fake success), then `submit_trial_lead` best-effort, and answers `inquiryRecorded`. The contact
+  form shows its success card only when that flag is `true`. `customer_leads` is no longer written from outside
+  a tenant, and `DEMO_LEAD_ORGANIZATION_ID` no longer exists.
+- **Not shipped**: enforcing `SUSPENDED`/`CLOSED` (block sign-in? read-only? — a policy decision), a CAPTCHA on
+  the landing form (needs a vendor and keys: ask first), and deleting an inquiry or an audit row.
 
 ## Tóm tắt (Tiếng Việt)
 

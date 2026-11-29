@@ -12,7 +12,7 @@ import { visibleNavigation } from "@/components/navigation";
 import { useLocale } from "@/components/LocaleProvider";
 import { useProfile } from "@/components/ProfileProvider";
 import { useTrial } from "@/components/TrialModeProvider";
-import { isPublicPath, isShellLessPath } from "@/lib/publicPaths";
+import { isPlatformPath, isPublicPath, isShellLessPath } from "@/lib/publicPaths";
 import {
   SIDEBAR_COOKIE,
   SIDEBAR_COOKIE_MAX_AGE_SECONDS,
@@ -42,17 +42,18 @@ type SidebarProps = {
  */
 export default function Sidebar({ initialCollapsed = false }: SidebarProps) {
   const pathname = usePathname();
-  const { can } = useProfile();
+  const { can, isPlatformAdmin } = useProfile();
   const { isTrial, promptUpgrade } = useTrial();
   const { t } = useLocale();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
 
-  // Onboarding screens hide the navigation (every link would bounce back) but keep the header.
-  if (isShellLessPath(pathname) || isPublicPath(pathname)) {
+  // Onboarding screens hide the navigation (every link would bounce back) but keep the header. `/admin`
+  // hides it too: the platform plane draws `components/admin/AdminShell.tsx` instead (SCRUM-109).
+  if (isShellLessPath(pathname) || isPublicPath(pathname) || isPlatformPath(pathname)) {
     return null;
   }
 
-  const navGroups = visibleNavigation(can);
+  const navGroups = visibleNavigation(can, { isPlatformAdmin });
   const toggleLabel = collapsed ? t("nav.expand") : t("nav.collapse");
 
   /**

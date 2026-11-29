@@ -201,6 +201,10 @@ export const SCREEN_ACCESS: readonly { path: string; capability: Capability }[] 
   { path: "/notifications", capability: "notification:view" },
   { path: "/chat", capability: "knowledge:view" },
   { path: "/organization", capability: "organization:manage" },
+  // SCRUM-111: the owner's line to the platform. Same capability as `/organization` — it is the same
+  // account (`OWNER`) asking about the same contract — and the API repeats it with
+  // `requireCapability("organization:manage")`.
+  { path: "/support", capability: "organization:manage" },
   // SCRUM-101/102: the customer book and the warranty/reminder queue. Both owner-only; the sidebar drops
   // them for a manager and an employee exactly like it drops `/staff`.
   { path: "/customers", capability: "customer:manage" },

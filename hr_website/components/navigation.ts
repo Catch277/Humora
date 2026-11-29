@@ -10,9 +10,11 @@ import {
   FileText,
   Fingerprint,
   LayoutDashboard,
+  LifeBuoy,
   PackageSearch,
   PieChart,
   ScanFace,
+  ShieldCheck,
   UserCheck,
   UsersRound,
   Wrench,
@@ -34,7 +36,14 @@ export type NavigationGroup = {
   /** The dictionary key of the heading, so the grouping is language-independent like the labels. */
   labelKey: MessageKey;
   items: readonly NavigationItem[];
+  /**
+   * Platform administration (SCRUM-109): the group is not a role's screen, it is the *other* plane. It is
+   * rendered only for an account the `platform_admins` table lists, which is why the flag lives here and not
+   * in `SCREEN_ACCESS` (that table is keyed by organization role).
+   */
+  requiresPlatformAdmin?: boolean;
 };
+
 
 /**
  * The shell's navigation, grouped under the headings both navigations render.
@@ -98,7 +107,17 @@ export const NAV_GROUPS: readonly NavigationGroup[] = [
     items: [
       { labelKey: "nav.notifications", href: "/notifications", icon: Bell },
       { labelKey: "nav.chat", href: "/chat", icon: Bot },
+      { labelKey: "nav.support", href: "/support", icon: LifeBuoy },
       { labelKey: "nav.security", href: "/security", icon: ScanFace },
+    ],
+  },
+  // The other plane (SCRUM-109): one link, because `/admin` has its own navigation. A regular account never
+  // sees this group at all, and an admin keeps the company dashboard above it — nobody is forced to switch.
+  {
+    labelKey: "nav.groupPlatform",
+    requiresPlatformAdmin: true,
+    items: [
+      { labelKey: "nav.platformAdmin", href: "/admin", icon: ShieldCheck },
     ],
   },
 ];
@@ -114,15 +133,21 @@ export const NAV_GROUPS: readonly NavigationGroup[] = [
  */
 export function visibleNavigation(
   can: (capability: Capability) => boolean,
+  options: { isPlatformAdmin?: boolean } = {},
 ): NavigationGroup[] {
-  return NAV_GROUPS.map((group) => ({
-    labelKey: group.labelKey,
-    items: group.items.filter((item) => {
-      const capability = SCREEN_ACCESS.find(
-        (screen) => screen.path === item.href,
-      )?.capability;
+  return NAV_GROUPS.filter(
+    (group) => !group.requiresPlatformAdmin || options.isPlatformAdmin === true,
+  )
+    .map((group) => ({
+      labelKey: group.labelKey,
+      requiresPlatformAdmin: group.requiresPlatformAdmin,
+      items: group.items.filter((item) => {
+        const capability = SCREEN_ACCESS.find(
+          (screen) => screen.path === item.href,
+        )?.capability;
 
-      return capability ? can(capability) : true;
-    }),
-  })).filter((group) => group.items.length > 0);
+        return capability ? can(capability) : true;
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
 }

@@ -258,7 +258,7 @@ function ContactBody({
 
       const finalMessage = [prefix, rawMessage].filter(Boolean).join("\n");
 
-      await submitLead({
+      const result = await submitLead({
         topic,
         name,
         email,
@@ -272,6 +272,15 @@ function ContactBody({
         // is filled, which also covers a script that posts to the route without rendering this form.
         website: get("website"),
       });
+
+      // The card below says "đã nhận", so it may only appear when the question really reached Humora's
+      // platform inbox (SCRUM-110). `/api/lead` answers `200` when only the trial list was written — that is
+      // exactly the misleading success this check removes.
+      if (!result.inquiryRecorded) {
+        throw new Error(
+          "Humora chưa ghi nhận được yêu cầu. Vui lòng thử lại sau ít phút.",
+        );
+      }
 
       // Nếu người dùng chọn "Dùng thử phần mềm", sau khi ghi nhận lead (tự bỏ qua nếu trùng email)
       // sẽ chuyển thẳng sang hr_website để đăng nhập tài khoản dùng thử mặc định.

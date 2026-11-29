@@ -12,7 +12,20 @@
  *         content:
  *           application/json:
  *             schema:
- *               $ref: '#/components/schemas/User'
+ *               allOf:
+ *                 - $ref: '#/components/schemas/User'
+ *                 - type: object
+ *                   properties:
+ *                     is_trial:
+ *                       type: boolean
+ *                       description: Đang đăng nhập bằng tài khoản dùng thử mặc định.
+ *                     is_platform_admin:
+ *                       type: boolean
+ *                       description: >
+ *                         Tài khoản nằm trong danh sách quản trị nền tảng (SCRUM-109). Đây là quyền riêng của
+ *                         nền tảng, không phải một vai trò của tổ chức — câu trả lời `false` khi cơ sở dữ liệu
+ *                         chưa chạy script SCRUM-109.
+
  *       401:
  *         description: Bạn cần đăng nhập để thực hiện thao tác này.
  *         content:
@@ -34,10 +47,13 @@
  */
 import { NextResponse } from "next/server";
 
+import { SupabasePlatformRepository } from "@/lib/infrastructure/repositories/SupabasePlatformRepository";
 import { SupabaseUserRepository } from "@/lib/infrastructure/repositories/SupabaseUserRepository";
 import { createSupabaseServerClient } from "@/lib/infrastructure/supabaseClient";
 import { isTrialUser } from "@/lib/trial";
+import { GetPlatformAdminStatusUseCase } from "@/lib/usecases/GetPlatformAdminStatusUseCase";
 import { GetUserUseCase } from "@/lib/usecases/GetUserUseCase";
+
 
 export async function GET() {
   try {
@@ -64,9 +80,17 @@ export async function GET() {
       );
     }
 
+    // The platform plane (SCRUM-109) is orthogonal to `role`: this boolean is what shows the extra
+    // "Quản trị nền tảng" section and lets `/admin` render. It answers `false` on a database that has not
+    // run the script, so a project one deploy behind keeps working.
+    const isPlatformAdmin = await new GetPlatformAdminStatusUseCase(
+      new SupabasePlatformRepository(),
+    ).execute();
+
     return NextResponse.json({
       ...profile,
       is_trial: isTrialUser(user.id, user.email),
+      is_platform_admin: isPlatformAdmin,
     });
   } catch (error) {
     console.error("Failed to get the current session profile", error);

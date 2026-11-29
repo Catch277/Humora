@@ -1,22 +1,22 @@
 "use client";
 
-import { Bell, Lock, LogOut, UserRound } from "lucide-react";
+import { Bell, Lock, UserRound } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import ConfirmDialog from "@/components/ConfirmDialog";
 import LanguageToggle from "@/components/LanguageToggle";
 import { useLocale } from "@/components/LocaleProvider";
 import MobileNav from "@/components/MobileNav";
 import { useProfile } from "@/components/ProfileProvider";
 import QuickSearchBox from "@/components/QuickSearchBox";
+import SignOutButton from "@/components/SignOutButton";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useTrial } from "@/components/TrialModeProvider";
 import { roleLabel } from "@/lib/accessPolicy";
 import { isBranchHeadRole, isOwnerRole } from "@/lib/domain/roles";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/notificationEvents";
-import { isPublicPath } from "@/lib/publicPaths";
+import { isPlatformPath, isPublicPath } from "@/lib/publicPaths";
 
 /**
  * How often the bell badge is refreshed (SCRUM-70). The producers write rows while the shell is
@@ -53,7 +53,6 @@ type BranchOption = { id: string; name: string; manager_id: string | null };
 
 export default function Header() {
   const pathname = usePathname();
-  const router = useRouter();
   const { t } = useLocale();
   // The profile is read once for the whole shell (SCRUM-59); the header only labels it.
   const { profile } = useProfile();
@@ -62,14 +61,14 @@ export default function Header() {
   // SCRUM-63: the branch line under the name. It comes from the same `branches` list the pickers use,
   // so the header and the screens cannot disagree about which chi nhánh somebody is in.
   const [branchOptions, setBranchOptions] = useState<BranchOption[]>([]);
-  // Signing out ends the session, so it asks first (`components/ConfirmDialog.tsx`) — a stray click on the
-  // icon used to log the operator straight out of the screen they were working on.
-  const [signOutOpen, setSignOutOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState("");
+  /**
+   * Public screens draw their own header, and `/admin` draws the platform one (SCRUM-109). The value also
+   * guards the two polls below: a header that renders nothing must not keep asking for a bell badge.
+   */
+  const hidden = isPublicPath(pathname) || isPlatformPath(pathname);
 
   useEffect(() => {
-    if (isPublicPath(pathname)) {
+    if (hidden) {
       return;
     }
 
@@ -84,10 +83,10 @@ export default function Header() {
     return () => {
       cancelled = true;
     };
-  }, [pathname]);
+  }, [hidden, pathname]);
 
   useEffect(() => {
-    if (isPublicPath(pathname)) {
+    if (hidden) {
       return;
     }
 
@@ -121,7 +120,7 @@ export default function Header() {
       window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refreshNow);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [pathname]);
+  }, [hidden, pathname]);
 
   useEffect(() => {
     if (!profile || isOwnerRole(profile.role)) {
@@ -173,35 +172,10 @@ export default function Header() {
     );
   }, [branchOptions, profile]);
 
-  // The login, register and trial screens render outside the authenticated shell.
-  if (isPublicPath(pathname)) {
+  // The login, register and trial screens render outside the authenticated shell; `/admin` draws the
+  // platform shell instead (SCRUM-109).
+  if (hidden) {
     return null;
-  }
-
-  async function handleSignOut() {
-    if (signingOut) {
-      return;
-    }
-
-    setSignOutError("");
-    setSigningOut(true);
-
-    try {
-      const response = await fetch("/api/auth/sign-out", { method: "POST" });
-
-      if (!response.ok) {
-        setSignOutError(t("header.signOutFailed"));
-        return;
-      }
-
-      setSignOutOpen(false);
-      router.replace("/login");
-      router.refresh();
-    } catch {
-      setSignOutError(t("header.signOutFailed"));
-    } finally {
-      setSigningOut(false);
-    }
   }
 
   return (
@@ -269,33 +243,8 @@ export default function Header() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setSignOutError("");
-            setSignOutOpen(true);
-          }}
-          title={t("header.signOut")}
-          aria-haspopup="dialog"
-          aria-expanded={signOutOpen}
-          className="rounded-md p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
-        >
-          <LogOut size={15} />
-        </button>
+        <SignOutButton />
       </div>
-
-      {signOutOpen && (
-        <ConfirmDialog
-          title={t("header.signOutTitle")}
-          description={t("header.signOutMessage")}
-          confirmLabel={t("header.signOutConfirm")}
-          error={signOutError || undefined}
-          busy={signingOut}
-          tone="danger"
-          onConfirm={() => void handleSignOut()}
-          onCancel={() => setSignOutOpen(false)}
-        />
-      )}
     </header>
   );
 }

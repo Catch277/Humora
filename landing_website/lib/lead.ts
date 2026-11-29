@@ -1,13 +1,14 @@
 /**
  * The `/contact` form → this site's `/api/lead` → the Humora HR database.
  *
- * Two things happen with one submit, and both matter:
- *   1. `trial_leads` (RPC `submit_trial_lead`) keeps the lead for the trial/product side, de-duplicated by
+ * Two things happen with one submit:
+ *   1. `platform_inquiries` (RPC `submit_platform_inquiry`, SCRUM-110) is the **platform's inbox**: the row a
+ *      platform admin answers in Humora at `/admin`. It belongs to no company, because the person filling in
+ *      the form is not a customer yet — that is what makes the tenant ambiguity of the old flow impossible.
+ *   2. `trial_leads` (RPC `submit_trial_lead`) keeps the lead for the trial/product side, de-duplicated by
  *      e-mail + topic.
- *   2. `customer_leads` (RPC `submit_demo_lead`) is the **CRM queue**: the row the owner reads in Humora at
- *      `/customers → Yêu cầu demo`, with the intended follow-up (demo / trial / quote / question), the phone
- *      number and a bell. Writing only the first is why a submit once "disappeared": `trial_leads` is read by
- *      no screen.
+ *
+ * The first is the receipt the form shows: a submit that did not reach it must not say "đã nhận".
  *
  * Nothing is sent from the browser to Supabase: the request goes to this site's own `/api/lead`, which holds
  * the key server-side, sends the two e-mails and is the only place an IP can be rate-limited.
@@ -42,8 +43,11 @@ export type LeadSubmitResult = {
   duplicate: boolean;
   /** The confirmation / notification e-mail went out (needs the SMTP variables). */
   emailSent: boolean;
-  /** The CRM queue (`customer_leads`) has the request, i.e. `/customers → Yêu cầu demo` shows it. */
-  crmRecorded: boolean;
+  /**
+   * The question reached `platform_inquiries`, i.e. a platform admin can answer it in Humora at `/admin`.
+   * The form only shows its success card when this is `true`.
+   */
+  inquiryRecorded: boolean;
 };
 
 /**
@@ -86,6 +90,6 @@ export async function submitLead(payload: LeadPayload): Promise<LeadSubmitResult
     recorded: data.recorded === true,
     duplicate: data.duplicate === true,
     emailSent: data.emailSent === true,
-    crmRecorded: data.crmRecorded === true,
+    inquiryRecorded: data.inquiryRecorded === true,
   };
 }

@@ -12,7 +12,7 @@ import { visibleNavigation } from "@/components/navigation";
 import { useLocale } from "@/components/LocaleProvider";
 import { useProfile } from "@/components/ProfileProvider";
 import { useTrial } from "@/components/TrialModeProvider";
-import { isShellLessPath } from "@/lib/publicPaths";
+import { isPlatformPath, isShellLessPath } from "@/lib/publicPaths";
 import { isTrialAllowedPath } from "@/lib/trial";
 
 /**
@@ -29,7 +29,7 @@ import { isTrialAllowedPath } from "@/lib/trial";
  */
 export default function MobileNav() {
   const pathname = usePathname();
-  const { can } = useProfile();
+  const { can, isPlatformAdmin } = useProfile();
   const { isTrial, promptUpgrade } = useTrial();
   const { t } = useLocale();
   /**
@@ -96,12 +96,13 @@ export default function MobileNav() {
   }, []);
 
   // Onboarding screens hide the navigation (every link would bounce back) but keep the header, so the
-  // hamburger has nothing to offer there — exactly like `Sidebar`.
-  if (isShellLessPath(pathname)) {
+  // hamburger has nothing to offer there — exactly like `Sidebar`. `/admin` is the platform plane and draws
+  // its own navigation instead (SCRUM-109).
+  if (isShellLessPath(pathname) || isPlatformPath(pathname)) {
     return null;
   }
 
-  const navGroups = visibleNavigation(can);
+  const navGroups = visibleNavigation(can, { isPlatformAdmin });
 
   return (
     <>

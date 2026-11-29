@@ -15,6 +15,11 @@ export type SessionProfile = {
   branch_id: string | null;
   /** True khi đang đăng nhập bằng tài khoản dùng thử mặc định. */
   is_trial?: boolean;
+  /**
+   * True khi tài khoản nằm trong danh sách quản trị nền tảng (SCRUM-109). Đây không phải vai trò tổ chức:
+   * nó chỉ mở thêm mục "Quản trị nền tảng" và khu vực `/admin`, còn bảng điều khiển công ty vẫn như cũ.
+   */
+  is_platform_admin?: boolean;
 };
 
 type ProfileContextValue = {
@@ -23,6 +28,9 @@ type ProfileContextValue = {
   loading: boolean;
   /** True khi đang ở chế độ dùng thử (chỉ mở 3 tính năng cơ bản). */
   isTrial: boolean;
+  /** True khi tài khoản quản trị nền tảng (SCRUM-109); loading và lỗi đều trả `false`. */
+  isPlatformAdmin: boolean;
+
   /**
    * `can(role, capability)` for the signed-in account (SCRUM-59). Loading answers `false`, so a
    * role-dependent control is never rendered for a role we have not confirmed yet.
@@ -34,6 +42,7 @@ const ProfileContext = createContext<ProfileContextValue>({
   profile: null,
   loading: true,
   isTrial: false,
+  isPlatformAdmin: false,
   can: () => false,
 });
 
@@ -100,6 +109,7 @@ export default function ProfileProvider({
       profile,
       loading,
       isTrial: profile?.is_trial === true,
+      isPlatformAdmin: profile?.is_platform_admin === true,
       can: (capability) => canRole(profile?.role, capability),
     }),
     [profile, loading],

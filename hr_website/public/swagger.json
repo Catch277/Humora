@@ -4344,6 +4344,329 @@
           }
         }
       },
+      "PlatformInquiry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "topic",
+          "status",
+          "received_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "company_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "topic": {
+            "type": "string",
+            "description": "DEMO | TRIAL | QUOTE | OTHER; mã lạ vẫn hiển thị."
+          },
+          "status": {
+            "type": "string",
+            "description": "NEW | ANSWERED | CLOSED."
+          },
+          "source": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handled_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "handled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformInquiryList": {
+        "type": "object",
+        "required": [
+          "items",
+          "counts"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformInquiry"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "description": "Số câu hỏi theo trạng thái, luôn tính trên toàn bộ hộp thư chứ không theo bộ lọc.",
+            "properties": {
+              "NEW": {
+                "type": "integer"
+              },
+              "ANSWERED": {
+                "type": "integer"
+              },
+              "CLOSED": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "PlatformSupportRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "organization_name",
+          "subject",
+          "message",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_name": {
+            "type": "string",
+            "description": "Ảnh chụp tên công ty tại thời điểm gửi."
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "user_email": {
+            "type": "string",
+            "nullable": true
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "NEW | IN_PROGRESS | ANSWERED | CLOSED."
+          },
+          "resolution": {
+            "type": "string",
+            "nullable": true
+          },
+          "handled_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "handled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformCompany": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "employees"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "ACTIVE | SUSPENDED | CLOSED — báo cáo, chưa chặn truy cập trong bản này."
+          },
+          "status_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "owner_email": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ quản trị nền tảng đọc được, qua RPC có kiểm quyền."
+          },
+          "employees": {
+            "type": "integer"
+          },
+          "managers": {
+            "type": "integer"
+          },
+          "owners": {
+            "type": "integer"
+          },
+          "leads": {
+            "type": "integer"
+          },
+          "open_support": {
+            "type": "integer"
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "PlatformAdmin": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "created_at"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "full_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "organization_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PlatformAdminAction": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "entity_type",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "admin_user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "admin_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "admin_email": {
+            "type": "string",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "description": "VIEW_COMPANY | SET_COMPANY_STATUS | UPDATE_INQUIRY | UPDATE_SUPPORT | GRANT_ADMIN | REVOKE_ADMIN."
+          },
+          "entity_type": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "entity_label": {
+            "type": "string",
+            "nullable": true
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "required": [
@@ -4762,6 +5085,96 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/support": {
+      "get": {
+        "summary": "List my organization's support requests",
+        "description": "Các yêu cầu hỗ trợ mà tổ chức của người gọi đã gửi lên nền tảng (SCRUM-111). Chỉ chủ sở hữu tổ chức\nđọc được; câu lệnh SQL còn lọc theo tổ chức trong phiên, nên một quản trị viên nền tảng xem danh\nsách này cũng chỉ thấy công ty của mình.\n",
+        "tags": [
+          "Support"
+        ],
+        "responses": {
+          "200": {
+            "description": "Yêu cầu hỗ trợ của tổ chức, mới nhất trước.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformSupportRequest"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới xem được yêu cầu hỗ trợ."
+          },
+          "500": {
+            "description": "Không tải được yêu cầu hỗ trợ."
+          }
+        }
+      },
+      "post": {
+        "summary": "File a support request",
+        "description": "Gửi một yêu cầu hỗ trợ kỹ thuật lên nền tảng. Tên công ty, người gửi và email được hàm SQL đọc từ\nphiên đăng nhập — người gọi chỉ nhập tiêu đề và nội dung, nên không thể gửi thay tổ chức khác.\n",
+        "tags": [
+          "Support"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "subject",
+                  "message"
+                ],
+                "properties": {
+                  "subject": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 160
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 4000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Yêu cầu đã được ghi nhận.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSupportRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tiêu đề hoặc nội dung không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Chỉ chủ sở hữu tổ chức mới gửi được yêu cầu hỗ trợ."
+          },
+          "500": {
+            "description": "Không gửi được yêu cầu hỗ trợ."
           }
         }
       }
@@ -13792,7 +14205,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/User"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "is_trial": {
+                          "type": "boolean",
+                          "description": "Đang đăng nhập bằng tài khoản dùng thử mặc định."
+                        },
+                        "is_platform_admin": {
+                          "type": "boolean",
+                          "description": "Tài khoản nằm trong danh sách quản trị nền tảng (SCRUM-109). Đây là quyền riêng của nền tảng, không phải một vai trò của tổ chức — câu trả lời `false` khi cơ sở dữ liệu chưa chạy script SCRUM-109.\n"
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -15041,6 +15471,640 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/admin/support": {
+      "get": {
+        "summary": "List support requests from every company",
+        "description": "Hàng đợi hỗ trợ của nền tảng (SCRUM-111), mọi tổ chức, mới nhất trước. Mỗi hàng mang tên công ty\ntại thời điểm gửi, nên đổi tên tổ chức sau đó không làm mất dấu vết.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "IN_PROGRESS",
+                "ANSWERED",
+                "CLOSED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách yêu cầu hỗ trợ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformSupportRequest"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Trạng thái lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "500": {
+            "description": "Không tải được hàng đợi hỗ trợ."
+          }
+        }
+      }
+    },
+    "/api/admin/support/{id}": {
+      "patch": {
+        "summary": "Answer or close a support request",
+        "description": "Cập nhật trạng thái và nội dung phản hồi của một yêu cầu hỗ trợ (SCRUM-111). Hàm SQL ghi nhật ký\nthao tác và gửi thông báo cho chủ sở hữu đã gửi yêu cầu.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "NEW",
+                      "IN_PROGRESS",
+                      "ANSWERED",
+                      "CLOSED"
+                    ]
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Yêu cầu sau khi cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSupportRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Trạng thái hoặc nội dung phản hồi không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "404": {
+            "description": "Không tìm thấy yêu cầu hỗ trợ này."
+          },
+          "500": {
+            "description": "Không cập nhật được yêu cầu hỗ trợ."
+          }
+        }
+      }
+    },
+    "/api/admin/inquiries": {
+      "get": {
+        "summary": "List landing questions",
+        "description": "Hộp thư câu hỏi gửi từ form liên hệ của landing site (SCRUM-110). Đây là dữ liệu của nền tảng,\nkhông thuộc tổ chức nào — chỉ quản trị viên nền tảng (SCRUM-109) đọc được. Lọc ở server theo\ntrạng thái và từ khoá; `counts` luôn tính trên toàn bộ hộp thư.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "ANSWERED",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách câu hỏi mới nhất trước, kèm số lượng theo trạng thái.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInquiryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "500": {
+            "description": "Không tải được danh sách câu hỏi."
+          }
+        }
+      }
+    },
+    "/api/admin/inquiries/{id}": {
+      "patch": {
+        "summary": "Answer or close a landing question",
+        "description": "Chuyển một câu hỏi sang `ANSWERED` hoặc `CLOSED` (hoặc trả lại `NEW`), kèm ghi chú nội bộ. Việc ghi\nnhật ký và người xử lý do hàm SQL quyết định từ phiên đăng nhập.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "NEW",
+                      "ANSWERED",
+                      "CLOSED"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Câu hỏi sau khi cập nhật.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInquiry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Trạng thái hoặc ghi chú không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "404": {
+            "description": "Không tìm thấy câu hỏi này."
+          },
+          "500": {
+            "description": "Không cập nhật được câu hỏi."
+          }
+        }
+      }
+    },
+    "/api/admin/companies": {
+      "get": {
+        "summary": "List every organization on the platform",
+        "description": "Bảng công ty của khu vực quản trị (SCRUM-112): tên, chủ sở hữu, số nhân sự, trạng thái và mức sử\ndụng. Dữ liệu đi qua `platform_company_overview()` — một hàm `security definer` có kiểm quyền —\nchứ không mở rộng RLS của `users`, nên không có đường đọc chéo tổ chức nào khác.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "SUSPENDED",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách công ty, mới nhất trước.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformCompany"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Tham số lọc không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "500": {
+            "description": "Không tải được danh sách công ty."
+          }
+        }
+      }
+    },
+    "/api/admin/companies/{id}/status": {
+      "post": {
+        "summary": "Mark a company active, suspended or closed",
+        "description": "Ghi trạng thái của một tổ chức (SCRUM-112). Đây là *báo cáo*: chưa có policy nào đọc cột này, nên\nmột công ty bị tạm ngưng vẫn truy cập được cho tới khi có thay đổi riêng quyết định \"tạm ngưng\"\nnghĩa là gì. Hàm SQL ghi nhật ký và báo cho chủ sở hữu của tổ chức đó.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ACTIVE",
+                      "SUSPENDED",
+                      "CLOSED"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Trạng thái mới của công ty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Trạng thái hoặc ghi chú không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "404": {
+            "description": "Không tìm thấy công ty này."
+          },
+          "500": {
+            "description": "Không đổi được trạng thái công ty."
+          }
+        }
+      }
+    },
+    "/api/admin/admins": {
+      "get": {
+        "summary": "List platform administrators",
+        "description": "Danh sách tài khoản được quyền quản trị nền tảng (SCRUM-109). Quyền này không phải một vai trò của\ntổ chức: nó nằm trong bảng riêng và là nguồn duy nhất quyết định ai vào được khu vực quản trị.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách quản trị viên nền tảng.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformAdmin"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "500": {
+            "description": "Không tải được danh sách quản trị viên."
+          }
+        }
+      },
+      "post": {
+        "summary": "Appoint a platform administrator",
+        "description": "Thêm một tài khoản vào danh sách theo email đăng nhập. Email phải thuộc một tài khoản đã tồn tại:\nhàm SQL tra `auth.users` và trả `404` khi không thấy, thay vì ghi một hàng trỏ vào hư không.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "note": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã thêm quản trị viên."
+          },
+          "400": {
+            "description": "Email hoặc ghi chú không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "404": {
+            "description": "Không tìm thấy tài khoản đăng nhập với email này."
+          },
+          "500": {
+            "description": "Không thêm được quản trị viên."
+          }
+        }
+      }
+    },
+    "/api/admin/admins/{id}": {
+      "delete": {
+        "summary": "Remove a platform administrator",
+        "description": "Bỏ quyền quản trị nền tảng của một tài khoản (SCRUM-109). Không ai tự bỏ quyền của chính mình, và\nquản trị viên cuối cùng không xoá được — nếu không sẽ không còn ai mở được khu vực quản trị.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã bỏ quyền."
+          },
+          "400": {
+            "description": "id không phải UUID."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Không phải quản trị viên, hoặc đang tự bỏ quyền của chính mình."
+          },
+          "404": {
+            "description": "Tài khoản này không có trong danh sách quản trị viên."
+          },
+          "409": {
+            "description": "Đây là quản trị viên cuối cùng."
+          },
+          "500": {
+            "description": "Không bỏ được quyền quản trị."
+          }
+        }
+      }
+    },
+    "/api/admin/actions": {
+      "get": {
+        "summary": "Read the platform admin action log",
+        "description": "Nhật ký thao tác của quản trị nền tảng (SCRUM-111): ai đã xem hay đổi dữ liệu của công ty nào.\nBảng chỉ ghi thêm — không có policy UPDATE/DELETE — và tên quản trị viên được join tại thời điểm\nđọc, nên đổi tên một tài khoản không viết lại lịch sử.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nhật ký, mới nhất trước.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformAdminAction"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "limit không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "500": {
+            "description": "Không tải được nhật ký."
+          }
+        }
+      },
+      "post": {
+        "summary": "Record that an admin viewed or changed something",
+        "description": "Ghi một dòng nhật ký, ví dụ khi quản trị viên mở hồ sơ một công ty. Người thực hiện luôn lấy từ\nphiên đăng nhập trong hàm SQL — không bao giờ từ thân yêu cầu.\n",
+        "tags": [
+          "Platform administration"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "entityType"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "VIEW_COMPANY",
+                      "SET_COMPANY_STATUS",
+                      "UPDATE_INQUIRY",
+                      "UPDATE_SUPPORT",
+                      "GRANT_ADMIN",
+                      "REVOKE_ADMIN"
+                    ]
+                  },
+                  "entityType": {
+                    "type": "string"
+                  },
+                  "entityId": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "entityLabel": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã ghi nhật ký."
+          },
+          "400": {
+            "description": "Thao tác hoặc loại đối tượng không hợp lệ."
+          },
+          "401": {
+            "description": "Bạn cần đăng nhập để thực hiện thao tác này."
+          },
+          "403": {
+            "description": "Khu vực quản trị nền tảng chỉ dành cho quản trị viên nền tảng."
+          },
+          "500": {
+            "description": "Không ghi được nhật ký."
           }
         }
       }

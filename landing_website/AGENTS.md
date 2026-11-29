@@ -8,13 +8,18 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Lead form → Humora CRM (SCRUM-107)
+## Lead form → Humora platform inbox (SCRUM-110)
 
 The `/contact` form is the top of the sales funnel, so a submit must reach a person: it posts to this site's
 own `app/api/lead` route, which validates the body, drops the honeypot, applies a per-IP limit and then calls
-`submit_demo_lead()` in the Humora HR database. The row appears in the dashboard at
-`/customers → Yêu cầu demo`, in status `Mới`, and the organization's owner gets a bell for it.
+`submit_platform_inquiry()` in the Humora HR database. The question appears in the platform's own area —
+`/admin` → “Câu hỏi từ landing” — in status `Mới`, and every platform administrator gets a bell for it.
 
+- **It belongs to no company.** `platform_inquiries` has no `organization_id`: a stranger filling in the form
+  is not a customer yet. That is deliberate — the old flow wrote `customer_leads`, which demands a tenant, so
+  the database had to guess one and answered `DEMO_LEAD_ORGANIZATION_AMBIGUOUS` on any project with more than
+  one organization. Never re-introduce a tenant id and never set `DEMO_LEAD_ORGANIZATION_ID` again (the
+  variable is gone). `/customers → Yêu cầu demo` is now the tenant's own queue, filled by its owner.
 - **Two server-only environment variables are required**: `SUPABASE_URL` and `SUPABASE_ANON_KEY` — the same
   project the mobile app uses. Deliberately *not* `NEXT_PUBLIC_`: the key belongs to the server, and the
   browser only ever talks to `/api/lead`. Set them in `.env.local` for development and in the host's
@@ -23,16 +28,18 @@ own `app/api/lead` route, which validates the body, drops the honeypot, applies 
   deployment does not have to be renamed.)
 - **Two optional groups of variables**: `SMTP_USER` / `SMTP_PASS` / `LEAD_NOTIFY_EMAIL` enable the team
   notification and the visitor's confirmation e-mail (the price PDF rides along on a "Nhận báo giá"); without
-  them nothing is mailed and the lead is still stored. `DEMO_LEAD_ORGANIZATION_ID` pins which Humora
-  organization receives the CRM row — only needed when the project holds more than one real organization.
-- **One submit writes two tables**: `submit_trial_lead()` → `trial_leads` (the trial flow, de-duplicated by
-  e-mail + topic) and `submit_demo_lead()` → `customer_leads`, which is the queue the owner reads at
-  `/customers → Yêu cầu demo`. Writing only `trial_leads` makes a submission vanish: no screen reads it.
-- **`lib/lead.ts` owns the vocabulary**: `TOPICS` in `components/contact/ContactSection.tsx` map to
-  `LANDING_DEMO` / `LANDING_TRIAL` / `LANDING_QUOTE` / `LANDING_OTHER` through `leadIntentOfTopic()`, and those
-  codes are what the dashboard reads to decide *how* to answer. Adding a topic means adding it in both places
-  and in the SQL function's whitelist.
-- **The anon key must stay unprivileged.** `submit_demo_lead` is `security definer`, granted to `anon`, and
-  fixes every column the visitor must not choose (organization, `status`, `source`); RLS on `customer_leads`
-  stays owner-only. Do not add a table policy or a direct `supabase-js` insert to this site instead.
+  them nothing is mailed and the question is still stored. `LEAD_NOTIFY_EMAIL` is the platform's mailbox — the
+  one place a new submit is announced outside the app.
+- **One submit writes two tables, and the first is the receipt**: `submit_platform_inquiry()` →
+  `platform_inquiries` (10-minute de-duplication by e-mail + topic) and `submit_trial_lead()` → `trial_leads`
+  (the trial funnel, best effort: a failure there is logged, never surfaced as a failed submit).
+- **`lib/lead.ts` owns the vocabulary**: the form's topic becomes `DEMO` / `TRIAL` / `QUOTE` / `OTHER`
+  (`INQUIRY_TOPICS` in the route), which is what the admin inbox filters on. Adding a topic means adding it
+  to the form, to that map and to the SQL function's whitelist.
+- **The anon key must stay unprivileged.** `submit_platform_inquiry` is `security definer`, granted to `anon`,
+  and fixes every column a visitor must not choose (`status`, `source`, `received_at`); `platform_inquiries`
+  has a SELECT policy for platform admins and **no** INSERT policy. Do not add one, and do not put a
+  `supabase-js` insert in this site instead.
+- **Success means stored.** `/api/lead` answers `inquiryRecorded`; the success card renders only when it is
+  `true`, and the route answers `502` (not a fake `200`) when the question could not be stored.
 

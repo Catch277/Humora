@@ -7,7 +7,7 @@ import {
   applySessionScope,
   sessionScopeOf,
 } from "@/lib/infrastructure/sessionScope";
-import { isPublicPath } from "@/lib/publicPaths";
+import { isPlatformPath, isPublicPath } from "@/lib/publicPaths";
 import {
   TRIAL_DEFAULT_PATH,
   isTrialAllowedPath,
@@ -151,6 +151,31 @@ async function loadMembershipState(
 }
 
 /**
+ * The platform gate (SCRUM-109). It is one `security definer` RPC, called **only** for a `/admin` path so a
+ * normal screen load pays nothing for it, and a missing function (a database one script behind) answers
+ * `false` — which sends the visitor to the dashboard instead of breaking every screen.
+ */
+async function loadIsPlatformAdmin(
+  supabase: ReturnType<typeof createServerClient>,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc("is_platform_admin");
+
+  if (error) {
+    if (
+      error.code !== "PGRST202" &&
+      error.code !== "42883" &&
+      !error.message.includes("Could not find the function")
+    ) {
+      console.warn("Platform admin check failed in proxy:", error.message);
+    }
+
+    return false;
+  }
+
+  return data === true;
+}
+
+/**
  * Next.js 16 renamed `middleware.ts` to `proxy.ts` (same behaviour, but it defaults to the
  * Node.js runtime and rejects a `runtime` export). This performs the optimistic auth check
  * and refreshes the Supabase session cookies; the authoritative gate stays the `401` inside
@@ -240,7 +265,14 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(new URL(CHANGE_PASSWORD_PATH, request.url));
       }
 
-      if (!state.mustChangePassword && !state.organizationId && pathname !== ONBOARDING_PATH) {
+      if (
+        !state.mustChangePassword &&
+        !state.organizationId &&
+        pathname !== ONBOARDING_PATH &&
+        // A platform admin needs no tenant to read the product's inbox (SCRUM-109), so the onboarding
+        // redirect must not swallow `/admin`.
+        !isPlatformPath(pathname)
+      ) {
         return NextResponse.redirect(new URL(ONBOARDING_PATH, request.url));
       }
 
@@ -250,6 +282,17 @@ export async function proxy(request: NextRequest) {
       ) {
         // Both onboarding screens are done with; the shell is the right place now.
         return NextResponse.redirect(new URL("/", request.url));
+      }
+
+      // SCRUM-109: the platform plane is not a role's screen, so it is gated by the `platform_admins` list
+      // rather than by `canAccessScreen`. A signed-in account that is not on that list reads the dashboard
+      // instead of a page whose every request would answer `403`.
+      if (isPlatformPath(pathname)) {
+        const isPlatformAdmin = await loadIsPlatformAdmin(supabase);
+
+        if (!isPlatformAdmin) {
+          return NextResponse.redirect(new URL("/", request.url));
+        }
       }
 
       // SCRUM-59: the same table the sidebar reads decides whether this path is the caller's at all.

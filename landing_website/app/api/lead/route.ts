@@ -6,13 +6,14 @@ import nodemailer from "nodemailer";
 /**
  * POST /api/lead — the "Đặt lịch Demo" form on /contact.
  *
- * One submit does three things, in this order, and the third is the one the owner actually sees:
- *   1. `submit_trial_lead()` → `trial_leads`, de-duplicated by e-mail + topic (the trial/product side).
- *   2. `submit_demo_lead()` → `customer_leads`, the CRM queue rendered on `/customers → Yêu cầu demo`
- *      (SCRUM-107). It is a separate, `security definer` RPC because `customer_leads` is owner-only and an
- *      anonymous visitor can reach it no other way.
- *   3. E-mails: a notification to the team and a confirmation to the visitor, with the price PDF attached
- *      for a "Nhận báo giá" request (needs `SMTP_USER` / `SMTP_PASS`; without them it is skipped).
+ * One submit does three things, and the second is the receipt the visitor is shown:
+ *   1. `submit_platform_inquiry()` → `platform_inquiries`, the platform's inbox (SCRUM-110). This row belongs
+ *      to **no company**: a stranger filling in the form has no tenant, and guessing one is exactly what broke
+ *      the old flow (`DEMO_LEAD_ORGANIZATION_AMBIGUOUS`). It de-duplicates by e-mail + topic for 10 minutes.
+ *   2. `submit_trial_lead()` → `trial_leads`, the trial/product side (best effort: a failure here is logged and
+ *      never hides a question that was stored).
+ *   3. E-mails: a notification to the team and a confirmation to the visitor, with the price PDF attached for
+ *      a "Nhận báo giá" request (needs `SMTP_USER` / `SMTP_PASS`; without them it is skipped).
  *
  * The key never reaches the browser: this route reads it from the server environment. Both naming schemes are
  * accepted (`SUPABASE_*`, or the `NEXT_PUBLIC_*` pair an earlier deployment used) so a host does not have to be
@@ -34,12 +35,12 @@ const ACTION_LABELS: Record<string, string> = {
   other: "Câu hỏi khác",
 };
 
-/** The form's topic → `customer_leads.source`, which is what `/customers` prints as a chip. */
-const LEAD_INTENTS: Record<string, string> = {
-  demo: "LANDING_DEMO",
-  trial: "LANDING_TRIAL",
-  quote: "LANDING_QUOTE",
-  other: "LANDING_OTHER",
+/** The form's topic → `platform_inquiries.topic` (SCRUM-110), the code the admin inbox filters on. */
+const INQUIRY_TOPICS: Record<string, string> = {
+  demo: "DEMO",
+  trial: "TRIAL",
+  quote: "QUOTE",
+  other: "OTHER",
 };
 
 const PRICE_PDF = "Humora_Bang_Quy_Mo_Va_Gia.pdf";
@@ -209,7 +210,7 @@ function buildTeamEmailHtml(params: {
       </div>
       <div style="border:1px solid #e2e8f0;border-top:0;border-radius:0 0 14px 14px;padding:16px 24px;background:#ffffff;">
         <table style="width:100%;border-collapse:collapse;">${rowsHtml}</table>
-        <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Yêu cầu này cũng đã vào hàng đợi CRM: Humora → Khách hàng → Yêu cầu demo.</p>
+        <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;">Xem và trả lời trong Humora → Quản trị nền tảng → Câu hỏi từ landing.</p>
       </div>
     </div>
   `;
@@ -442,29 +443,44 @@ export async function POST(request: Request) {
     );
   }
 
-  // 1) `trial_leads` — the trial/product side, de-duplicated by e-mail + topic.
-  const trial = await callRpc(env, "submit_trial_lead", {
-    p_topic: topic,
+  // 1) `platform_inquiries` — the platform's inbox (SCRUM-110). This is the receipt: if it fails nothing was
+  // stored, so the form must not show "đã nhận". Its own 10-minute de-duplication keeps a retry (or a double
+  // click) from becoming a second question in the queue.
+  const inquiry = await callRpc(env, "submit_platform_inquiry", {
     p_name: name,
     p_email: email,
     p_phone: phone || null,
     p_company: company || null,
-    p_employees: headcount,
-    p_plan: plan || null,
     p_message: message || null,
+    p_topic: INQUIRY_TOPICS[topic] ?? "OTHER",
     p_source: source,
   });
 
-  if (!trial.ok) {
-    if (trial.message.includes("LEAD_NAME_REQUIRED")) {
+  if (!inquiry.ok) {
+    // The function raises machine tokens; the visitor reads a sentence naming the field they can fix.
+    if (inquiry.message.includes("INQUIRY_INVALID_NAME")) {
       return badRequest("Vui lòng nhập họ và tên.");
     }
 
-    if (trial.message.includes("LEAD_EMAIL_INVALID")) {
+    if (inquiry.message.includes("INQUIRY_INVALID_EMAIL")) {
       return badRequest("Email chưa đúng định dạng.");
     }
 
-    console.error(`submit_trial_lead failed (${trial.status}): ${trial.message}`);
+    if (inquiry.message.includes("INQUIRY_PHONE_TOO_LONG")) {
+      return badRequest("Số điện thoại quá dài.");
+    }
+
+    if (inquiry.message.includes("INQUIRY_COMPANY_TOO_LONG")) {
+      return badRequest("Tên doanh nghiệp quá dài (tối đa 160 ký tự).");
+    }
+
+    if (inquiry.message.includes("INQUIRY_MESSAGE_TOO_LONG")) {
+      return badRequest("Lời nhắn quá dài (tối đa 2000 ký tự).");
+    }
+
+    console.error(
+      `submit_platform_inquiry failed (${inquiry.status}): ${inquiry.message}`,
+    );
 
     return NextResponse.json(
       { error: "Chưa gửi được yêu cầu. Vui lòng thử lại sau ít phút." },
@@ -472,43 +488,40 @@ export async function POST(request: Request) {
     );
   }
 
-  const trialData = (
-    typeof trial.data === "object" && trial.data !== null ? trial.data : {}
-  ) as { recorded?: unknown; duplicate?: unknown };
+  const inquiryData = (
+    typeof inquiry.data === "object" && inquiry.data !== null ? inquiry.data : {}
+  ) as { duplicate?: unknown };
 
-  const recorded = trialData.recorded === true;
-  const duplicate = trialData.duplicate === true;
-
-  // 2) `customer_leads` — the CRM queue `/customers → Yêu cầu demo` renders (SCRUM-107). Its own 10-minute
-  // de-duplication keeps a retry from becoming a second row, so this is safe to call on every submit. A
-  // failure here is logged and reported as `crmRecorded: false` instead of failing a request that already
-  // stored the lead and will send the e-mail.
-  let crmRecorded = false;
-
-  // Pinning the tenant is an operator decision (SCRUM-108): the id comes from the server environment, never from
-  // the form. Omitted, the function picks the single real organization (the trial sandbox is excluded).
-  const pinnedOrganization = process.env.DEMO_LEAD_ORGANIZATION_ID?.trim();
+  // 2) `trial_leads` — the trial/product side. Best effort: the question is already stored, so a failure here
+  // is a log line, never an error the visitor could act on (and never a reason to hide the receipt).
+  let recorded = false;
+  let duplicate = inquiryData.duplicate === true;
 
   try {
-    const crm = await callRpc(env, "submit_demo_lead", {
+    const trial = await callRpc(env, "submit_trial_lead", {
+      p_topic: topic,
       p_name: name,
       p_email: email,
       p_phone: phone || null,
       p_company: company || null,
-      p_employee_count: headcount,
+      p_employees: headcount,
       p_plan: plan || null,
       p_message: message || null,
-      p_intent: LEAD_INTENTS[topic] ?? "LANDING",
-      ...(pinnedOrganization ? { p_organization_id: pinnedOrganization } : {}),
+      p_source: source,
     });
 
-    crmRecorded = crm.ok;
+    if (trial.ok) {
+      const trialData = (
+        typeof trial.data === "object" && trial.data !== null ? trial.data : {}
+      ) as { recorded?: unknown; duplicate?: unknown };
 
-    if (!crm.ok) {
-      console.error(`submit_demo_lead failed (${crm.status}): ${crm.message}`);
+      recorded = trialData.recorded === true;
+      duplicate = duplicate || trialData.duplicate === true;
+    } else {
+      console.error(`submit_trial_lead failed (${trial.status}): ${trial.message}`);
     }
   } catch (error) {
-    console.error("submit_demo_lead request failed", error);
+    console.error("submit_trial_lead request failed", error);
   }
 
   // 3) The e-mails (skipped when SMTP is not configured).
@@ -524,5 +537,13 @@ export async function POST(request: Request) {
     recorded,
   });
 
-  return NextResponse.json({ recorded, duplicate, emailSent, crmRecorded });
+  return NextResponse.json({
+    recorded,
+    duplicate,
+    emailSent,
+    inquiryRecorded: true,
+  });
 }
+
+
+  
