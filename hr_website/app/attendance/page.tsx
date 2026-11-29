@@ -7,7 +7,6 @@ import {
   Check,
   Clock3,
   Loader2,
-  MapPin,
   MessageSquareWarning,
   Pencil,
   RefreshCw,
@@ -179,10 +178,10 @@ const PAGE_SIZE = 50;
 // `lib/usecases/attendanceExceptions.ts` (SCRUM-96), so the chips, the filter and the KPI cannot
 // disagree about the same record.
 
-const GEOFENCE_BADGES: Record<GeofenceVerdict, string> = {
-  INSIDE: "bg-emerald-50 text-emerald-700",
-  OUTSIDE: "bg-rose-50 text-rose-700",
-  UNKNOWN: "bg-slate-100 text-slate-600",
+const GEOFENCE_DOTS: Record<GeofenceVerdict, string> = {
+  INSIDE: "bg-emerald-500",
+  OUTSIDE: "bg-rose-500",
+  UNKNOWN: "bg-slate-300",
 };
 
 function initials(fullName: string | undefined): string {
@@ -1032,123 +1031,139 @@ export default function AttendancePage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
+    <div className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {t("attendance.eyebrow")}
-          </p>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             {t("nav.attendance")}
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            {t("attendance.subtitle")}
-          </p>
-        </div>
-        <div className="flex flex-col items-start gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAutoRefresh((current) => !current)}
-              aria-pressed={autoRefresh}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
-                autoRefresh
-                  ? "border-blue-200 bg-blue-50 font-semibold text-primary"
-                  : "border-slate-200 bg-surface font-medium text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <RefreshCw size={14} />
-              {t("attendance.autoRefresh")}
-            </button>
-            <button
-              type="button"
-              onClick={refresh}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={loading ? "animate-spin" : undefined} />
-              {t("common.reload")}
-            </button>
-          </div>
-          <p className="text-[10px] text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-500">
             {t("attendance.autoRefreshHint", {
               time: formatTime(lastSyncedAt, locale, "--:--"),
             })}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAutoRefresh((current) => !current)}
+            aria-pressed={autoRefresh}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+              autoRefresh
+                ? "border-blue-200 bg-blue-50 font-semibold text-primary"
+                : "border-slate-200 bg-surface font-medium text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            <RefreshCw size={13} />
+            {t("attendance.autoRefresh")}
+          </button>
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={loading ? "animate-spin" : undefined} />
+            {t("common.reload")}
+          </button>
+        </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="rounded-xl border border-slate-200/80 border-b-2 border-b-blue-200 bg-surface p-4 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <p className="max-w-44 text-[10px] font-semibold uppercase leading-relaxed tracking-wide text-slate-500">
-              {t("attendance.kpiRecords")}
-            </p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-primary">
-              <Clock3 size={16} />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter(ALL);
+            setAttentionOnly(false);
+            setPage(1);
+          }}
+          className="rounded-xl border border-slate-200/80 bg-surface px-4 py-3 text-left transition-colors hover:border-slate-300"
+        >
+          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+            <span>{t("attendance.kpiRecords")}</span>
+            <Clock3 size={14} className="text-slate-400" />
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-xl font-bold tabular-nums text-slate-900">
+              {records.length}
+            </span>
+            <span className="text-[11px] tabular-nums text-slate-400">
+              · {t("attendance.hours", { hours: totalHours })}
             </span>
           </div>
-          <p className="mt-5 text-2xl font-bold tabular-nums tracking-tight text-slate-900">
-            {records.length}
-          </p>
-          <p className="mt-1 text-[10px] text-slate-500">
-            {t("attendance.kpiRecordsNote", { hours: totalHours })}
-          </p>
-        </article>
+        </button>
 
-        <article className="rounded-xl border border-slate-200/80 border-b-2 border-b-emerald-200 bg-surface p-4 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <p className="max-w-44 text-[10px] font-semibold uppercase leading-relaxed tracking-wide text-slate-500">
-              {t("attendanceStatus.onTime")}
-            </p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <ShieldCheck size={16} />
-            </span>
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("ON_TIME");
+            setAttentionOnly(false);
+            setPage(1);
+          }}
+          className={`rounded-xl border bg-surface px-4 py-3 text-left transition-colors ${
+            statusFilter === "ON_TIME" && !attentionOnly
+              ? "border-emerald-300 bg-emerald-50/40"
+              : "border-slate-200/80 hover:border-slate-300"
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+            <span>{t("attendanceStatus.onTime")}</span>
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
           </div>
-          <p className="mt-5 text-2xl font-bold tabular-nums tracking-tight text-slate-900">
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-slate-900">
             {onTimeCount}
           </p>
-          <p className="mt-1 text-[10px] text-emerald-600">
-            {t("attendance.kpiOnTimeNote")}
-          </p>
-        </article>
+        </button>
 
-        <article className="rounded-xl border border-slate-200/80 border-b-2 border-b-amber-200 bg-surface p-4 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <p className="max-w-44 text-[10px] font-semibold uppercase leading-relaxed tracking-wide text-slate-500">
-              {t("attendanceStatus.late")}
-            </p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-              <MapPin size={16} />
-            </span>
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("LATE");
+            setAttentionOnly(false);
+            setPage(1);
+          }}
+          className={`rounded-xl border bg-surface px-4 py-3 text-left transition-colors ${
+            statusFilter === "LATE" && !attentionOnly
+              ? "border-amber-300 bg-amber-50/40"
+              : "border-slate-200/80 hover:border-slate-300"
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+            <span>{t("attendanceStatus.late")}</span>
+            <span className="h-2 w-2 rounded-full bg-amber-500" />
           </div>
-          <p className="mt-5 text-2xl font-bold tabular-nums tracking-tight text-slate-900">
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-slate-900">
             {lateCount}
           </p>
-          <p className="mt-1 text-[10px] text-amber-600">
-            {t("attendance.kpiLateNote")}
-          </p>
-        </article>
+        </button>
 
-        <article className="rounded-xl border border-slate-200/80 border-b-2 border-b-rose-200 bg-surface p-4 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <p className="max-w-44 text-[10px] font-semibold uppercase leading-relaxed tracking-wide text-slate-500">
-              {t("attendance.kpiAttention")}
-            </p>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-              <AlertTriangle size={16} />
-            </span>
+        <button
+          type="button"
+          onClick={() => setAttentionOnly((current) => !current)}
+          className={`rounded-xl border bg-surface px-4 py-3 text-left transition-colors ${
+            attentionOnly
+              ? "border-rose-300 bg-rose-50/40"
+              : "border-slate-200/80 hover:border-slate-300"
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+            <span>{t("attendance.kpiAttention")}</span>
+            <span className="h-2 w-2 rounded-full bg-rose-500" />
           </div>
-          <p className="mt-5 text-2xl font-bold tabular-nums tracking-tight text-slate-900">
-            {attentionCount}
-          </p>
-          <p className="mt-1 text-[10px] text-rose-600">
-            {t("attendance.kpiAttentionNote", {
-              outside: outsideCount,
-              complaints: openComplaintCount,
-            })}
-          </p>
-        </article>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-xl font-bold tabular-nums text-slate-900">
+              {attentionCount}
+            </span>
+            {(outsideCount > 0 || openComplaintCount > 0) && (
+              <span className="truncate text-[11px] text-rose-600">
+                {t("attendance.kpiAttentionNote", {
+                  outside: outsideCount,
+                  complaints: openComplaintCount,
+                })}
+              </span>
+            )}
+          </div>
+        </button>
       </div>
 
       {pageError && (
@@ -1161,8 +1176,8 @@ export default function AttendancePage() {
       )}
 
       <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-surface shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-3 xl:flex-row xl:items-center xl:justify-between">
-          <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-app px-3 py-2 text-xs xl:w-72">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
+          <label className="flex min-w-44 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-app px-2.5 py-1.5 text-xs sm:max-w-60">
             <UserRound size={14} className="shrink-0 text-slate-400" />
             <select
               aria-label={t("attendance.employeeFilterAria")}
@@ -1186,7 +1201,48 @@ export default function AttendancePage() {
             </select>
           </label>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label={t("common.filterBranchAria")}
+            value={branchFilter}
+            onChange={(event) => {
+              setBranchFilter(event.target.value);
+              setPage(1);
+            }}
+            className="rounded-lg border border-slate-200 bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+          >
+            <option value={ALL}>{t("common.allBranches")}</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-2.5 py-1 text-xs text-slate-500">
+            <input
+              type="date"
+              aria-label={t("common.fromDate")}
+              value={startDate}
+              onChange={(event) => {
+                setStartDate(event.target.value);
+                setPage(1);
+              }}
+              className="bg-transparent text-xs text-slate-700 outline-none"
+            />
+            <span className="text-slate-300">–</span>
+            <input
+              type="date"
+              aria-label={t("common.toDate")}
+              value={endDate}
+              onChange={(event) => {
+                setEndDate(event.target.value);
+                setPage(1);
+              }}
+              className="bg-transparent text-xs text-slate-700 outline-none"
+            />
+          </div>
+
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -1194,13 +1250,13 @@ export default function AttendancePage() {
                 setPage(1);
               }}
               aria-pressed={mineOnly}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
                 mineOnly
                   ? "border-blue-200 bg-blue-50 font-semibold text-primary"
-                  : "border-slate-200 bg-surface font-medium text-slate-700 hover:bg-slate-50"
+                  : "border-slate-200 bg-surface font-medium text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <UserRound size={14} />
+              <UserRound size={13} />
               {t("attendance.mineOnly")}
             </button>
 
@@ -1208,13 +1264,13 @@ export default function AttendancePage() {
               type="button"
               onClick={() => setAttentionOnly((current) => !current)}
               aria-pressed={attentionOnly}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
                 attentionOnly
                   ? "border-amber-200 bg-amber-50 font-semibold text-amber-700"
-                  : "border-slate-200 bg-surface font-medium text-slate-700 hover:bg-slate-50"
+                  : "border-slate-200 bg-surface font-medium text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <AlertTriangle size={14} />
+              <AlertTriangle size={13} />
               {t("attendance.attentionOnly")}
               {attentionCount > 0 && (
                 <span className="rounded-full bg-rose-100 px-1.5 text-[10px] font-bold text-rose-700">
@@ -1222,62 +1278,17 @@ export default function AttendancePage() {
                 </span>
               )}
             </button>
-
-            <select
-              aria-label={t("common.filterBranchAria")}
-              value={branchFilter}
-              onChange={(event) => {
-                setBranchFilter(event.target.value);
-                setPage(1);
-              }}
-              className="rounded-lg border border-slate-200 bg-surface px-3 py-2 text-xs outline-none focus:border-primary"
-            >
-              <option value={ALL}>{t("common.allBranches")}</option>
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-
-            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              {t("common.fromDate")}
-              <input
-                type="date"
-                aria-label={t("common.fromDate")}
-                value={startDate}
-                onChange={(event) => {
-                  setStartDate(event.target.value);
-                  setPage(1);
-                }}
-                className="text-xs font-normal normal-case tracking-normal outline-none"
-              />
-            </label>
-
-            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              {t("common.toDate")}
-              <input
-                type="date"
-                aria-label={t("common.toDate")}
-                value={endDate}
-                onChange={(event) => {
-                  setEndDate(event.target.value);
-                  setPage(1);
-                }}
-                className="text-xs font-normal normal-case tracking-normal outline-none"
-              />
-            </label>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-3 py-2">
           <button
             type="button"
             onClick={() => {
               setStatusFilter(ALL);
               setPage(1);
             }}
-            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
               statusFilter === ALL
                 ? "bg-blue-50 text-primary"
                 : "text-slate-500 hover:bg-slate-50"
@@ -1293,7 +1304,7 @@ export default function AttendancePage() {
                 setStatusFilter(status);
                 setPage(1);
               }}
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                 statusFilter === status
                   ? STATUS_BADGES[status]
                   : "text-slate-500 hover:bg-slate-50"
@@ -1302,7 +1313,7 @@ export default function AttendancePage() {
               {attendanceStatusLabel(status, t)}
             </button>
           ))}
-          <p className="ml-auto text-[10px] text-slate-400">
+          <p className="ml-auto text-[11px] tabular-nums text-slate-400">
             {t("attendance.visibleCount", { count: filtered.length })}
           </p>
         </div>
@@ -1341,22 +1352,21 @@ export default function AttendancePage() {
         )}
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] text-left text-xs">
-            <thead className="bg-surface-muted text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+          <table className="w-full min-w-[780px] text-left text-xs">
+            <thead className="bg-surface-muted text-[10px] font-semibold uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-4 py-3">{t("common.employee")}</th>
-                <th className="px-4 py-3">{t("attendance.columnDay")}</th>
-                <th className="px-4 py-3">{t("attendance.columnTimes")}</th>
-                <th className="px-4 py-3 text-right">{t("attendance.columnHours")}</th>
-                <th className="px-4 py-3">{t("attendance.columnLocation")}</th>
-                <th className="px-4 py-3">{t("common.status")}</th>
-                <th className="px-4 py-3 text-right">{t("common.actions")}</th>
+                <th className="px-4 py-2.5">{t("common.employee")}</th>
+                <th className="px-3 py-2.5">{t("attendance.columnDay")}</th>
+                <th className="px-3 py-2.5">{t("attendance.columnTimes")}</th>
+                <th className="px-3 py-2.5 text-right">{t("attendance.columnHours")}</th>
+                <th className="px-3 py-2.5">{t("common.status")}</th>
+                <th className="px-4 py-2.5 text-right">{t("common.actions")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100">
               {loading && (
-                <tr className="border-t border-slate-100">
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 size={14} className="animate-spin text-primary" />
                       {t("attendance.loading")}
@@ -1366,8 +1376,8 @@ export default function AttendancePage() {
               )}
 
               {!loading && filtered.length === 0 && (
-                <tr className="border-t border-slate-100">
-                  <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
                     {records.length === 0
                       ? t("attendance.emptyRange")
                       : t("attendance.emptySearch")}
@@ -1378,84 +1388,104 @@ export default function AttendancePage() {
               {!loading &&
                 filtered.map((record) => {
                   const exceptions = exceptionsByRecord.get(record.id) ?? [];
+                  const hasAlert = exceptions.some(
+                    (entry) => entry.severity === "alert",
+                  );
                   const verdict = geofenceVerdict(record);
                   // A record nobody closed reads as closed at the ca's end time (SCRUM-75); a real
                   // check-out always wins over that fallback.
                   const checkOut = effectiveCheckOut(record, record.shift);
                   const hours = effectiveWorkedHours(record, record.shift);
+                  const canReview =
+                    can("attendance:review") && manageableIds.has(record.branch_id);
+                  const hasPhotos = Boolean(
+                    record.check_in_photo_url || record.check_out_photo_url,
+                  );
 
                   return (
                     <tr
                       key={record.id}
-                      className="border-t border-slate-100 align-top transition-colors hover:bg-slate-50/70"
+                      className="align-middle transition-colors hover:bg-slate-50/70"
                     >
-                      <td className="px-4 py-4">
-                        <div className="flex items-start gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[11px] font-bold text-primary">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[11px] font-bold text-primary">
                             {initials(record.employee?.full_name)}
                           </span>
-                          <div>
-                            <p className="font-semibold text-slate-900">
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900">
                               {record.employee?.full_name ??
                                 t("common.unknownEmployee", {
                                   code: record.employee_id.slice(0, 4),
                                 })}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-slate-500">
+                            <p className="truncate text-[11px] text-slate-400">
                               {record.branch?.name ?? "—"}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-4">
-                        <p className="font-medium text-slate-700">
+
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <p className="font-medium text-slate-800">
                           {weekdayShort(record.work_date, locale)}{" "}
                           {formatDayMonth(record.work_date, locale)}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
+                        <p className="text-[11px] text-slate-400">
                           {record.shift?.name ?? t("attendance.offSchedule")}
                         </p>
                       </td>
-                      <td className="px-4 py-4 tabular-nums text-slate-600">
-                        <span className="inline-flex items-center gap-1">
-                          <Clock3 size={12} className="text-slate-400" />
-                          {formatTime(record.check_in_at, locale, "--:--")} →{" "}
-                          {formatTime(checkOut.at, locale, "--:--")}
-                        </span>
-                        {checkOut.automatic && (
-                          <span
-                            className="ml-1.5 inline-flex rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500"
-                            title={t("attendance.automaticHint")}
-                          >
-                            {t("attendance.automaticBadge")}
+
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <div className="flex items-center gap-1.5 font-medium tabular-nums text-slate-800">
+                          <span>
+                            {formatTime(record.check_in_at, locale, "--:--")} –{" "}
+                            {formatTime(checkOut.at, locale, "--:--")}
                           </span>
-                        )}
+                          {checkOut.automatic && (
+                            <span
+                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500"
+                              title={t("attendance.automaticHint")}
+                            >
+                              {t("attendance.automaticBadge")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                          <span
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${GEOFENCE_DOTS[verdict]}`}
+                          />
+                          <span
+                            className={
+                              verdict === "OUTSIDE"
+                                ? "font-medium text-rose-600"
+                                : "text-slate-400"
+                            }
+                            title={
+                              record.check_in_distance_m !== null && record.branch
+                                ? t("attendance.distanceOf", {
+                                    distance: record.check_in_distance_m,
+                                    radius: record.branch.attendance_radius,
+                                  })
+                                : undefined
+                            }
+                          >
+                            {geofenceLabel(verdict, t)}
+                            {record.check_in_distance_m !== null
+                              ? ` · ${record.check_in_distance_m} m`
+                              : ""}
+                          </span>
+                        </div>
                       </td>
-                      <td className="px-4 py-4 text-right tabular-nums text-slate-700">
+
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-slate-800">
                         {hours === null ? "—" : t("attendance.hours", { hours })}
                       </td>
-                      <td className="px-4 py-4">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                            GEOFENCE_BADGES[verdict]
-                          }`}
-                        >
-                          <MapPin size={12} />
-                          {geofenceLabel(verdict, t)}
-                        </span>
-                        {record.check_in_distance_m !== null && record.branch && (
-                          <p className="mt-1 text-[10px] text-slate-500">
-                            {t("attendance.distanceOf", {
-                              distance: record.check_in_distance_m,
-                              radius: record.branch.attendance_radius,
-                            })}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
+
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-1.5">
                           <span
-                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                               STATUS_BADGES[record.status]
                             }`}
                           >
@@ -1463,117 +1493,95 @@ export default function AttendancePage() {
                           </span>
                           {record.verified_at && (
                             <span
-                              className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700"
+                              className="inline-flex text-blue-600"
                               title={t("attendance.verifiedAt", {
                                 time: formatTime(record.verified_at, locale, "--:--"),
                               })}
                             >
-                              <ShieldCheck size={12} />
-                              {t("attendance.verified")}
+                              <ShieldCheck size={14} />
                             </span>
                           )}
                         </div>
-                        {exceptions.length > 0 && (
-                          <div className="mt-1 flex max-w-56 flex-wrap gap-1">
-                            {exceptions.map((entry) => (
-                              <span
-                                key={entry.kind}
-                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
-                                  entry.severity === "alert"
-                                    ? "bg-rose-50 text-rose-700"
-                                    : "bg-amber-50 text-amber-700"
+
+                        {(exceptions.length > 0 ||
+                          record.complaint ||
+                          record.corrected_at) && (
+                          <div className="mt-1 flex max-w-52 flex-col gap-0.5 text-[11px]">
+                            {exceptions.length > 0 && (
+                              <p
+                                className={`truncate ${
+                                  record.exception_status === "RESOLVED"
+                                    ? "text-emerald-600"
+                                    : hasAlert
+                                      ? "font-medium text-rose-600"
+                                      : "text-amber-600"
                                 }`}
+                                title={
+                                  record.exception_status === "RESOLVED"
+                                    ? t("attendance.exceptionResolvedAt", {
+                                        time: formatTime(
+                                          record.exception_resolved_at,
+                                          locale,
+                                          "--:--",
+                                        ),
+                                        note: record.exception_note ?? "",
+                                      })
+                                    : exceptions
+                                        .map((entry) =>
+                                          attendanceExceptionLabel(entry.kind, t),
+                                        )
+                                        .join(" · ")
+                                }
                               >
-                                {attendanceExceptionLabel(entry.kind, t)}
-                              </span>
-                            ))}
+                                {exceptions
+                                  .map((entry) =>
+                                    attendanceExceptionLabel(entry.kind, t),
+                                  )
+                                  .join(" · ")}
+                                {record.exception_status === "RESOLVED"
+                                  ? ` (${t("attendance.exceptionBadge")})`
+                                  : ""}
+                              </p>
+                            )}
+                            {record.complaint && (
+                              <p
+                                className={`truncate ${
+                                  record.complaint_status === "OPEN"
+                                    ? "text-amber-700"
+                                    : "text-slate-400"
+                                }`}
+                                title={record.complaint}
+                              >
+                                {record.complaint_status === "OPEN"
+                                  ? `${t("attendance.complaintOpen")}: `
+                                  : ""}
+                                {record.complaint}
+                              </p>
+                            )}
+                            {record.corrected_at && (
+                              <p
+                                className="truncate text-slate-400"
+                                title={t("attendance.correctedNote", {
+                                  reason: record.correction_reason ?? "",
+                                })}
+                              >
+                                {t("attendance.correctedNote", {
+                                  reason: record.correction_reason ?? "",
+                                })}
+                              </p>
+                            )}
                           </div>
-                        )}
-                        {record.exception_status === "RESOLVED" && (
-                          <span
-                            className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-semibold text-emerald-700"
-                            title={t("attendance.exceptionResolvedAt", {
-                              time: formatTime(
-                                record.exception_resolved_at,
-                                locale,
-                                "--:--",
-                              ),
-                              note: record.exception_note ?? "",
-                            })}
-                          >
-                            <ShieldCheck size={11} />
-                            {t("attendance.exceptionBadge")}
-                          </span>
-                        )}
-                        {record.complaint && (
-                          <div className="mt-1 max-w-56">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                record.complaint_status === "OPEN"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : "bg-emerald-50 text-emerald-700"
-                              }`}
-                            >
-                              {record.complaint_status === "OPEN"
-                                ? t("attendance.complaintOpen")
-                                : t("attendance.complaintResolved")}
-                            </span>
-                            <p className="mt-1 text-[11px] text-rose-600">
-                              {record.complaint}
-                            </p>
-                          </div>
-                        )}
-                        {record.corrected_at && (
-                          <p className="mt-1 max-w-56 text-[11px] text-slate-500">
-                            {t("attendance.correctedNote", {
-                              reason: record.correction_reason ?? "",
-                            })}
-                          </p>
                         )}
                       </td>
-                      <td className="px-4 py-4 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                          {(record.check_in_photo_url ||
-                            record.check_out_photo_url) && (
-                            <button
-                              type="button"
-                              onClick={() => openPhotos(record)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-                            >
-                              <Camera size={13} />
-                              {t("attendance.photoOpen")}
-                            </button>
-                          )}
-                          {can("attendance:review") &&
-                            manageableIds.has(record.branch_id) &&
-                            exceptions.some(
-                              (entry) => entry.severity === "alert",
-                            ) && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openException(record, exceptions)
-                                }
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-                                  record.exception_status === "RESOLVED"
-                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                    : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
-                                }`}
-                              >
-                                <ShieldCheck size={13} />
-                                {record.exception_status === "RESOLVED"
-                                  ? t("attendance.exceptionResolved")
-                                  : t("attendance.exceptionResolve")}
-                              </button>
-                            )}
-                          {can("attendance:review") &&
-                            manageableIds.has(record.branch_id) &&
-                            !record.verified_at && (
+
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          {canReview && !record.verified_at && (
                             <button
                               type="button"
                               onClick={() => void verify(record)}
                               disabled={verifyingId === record.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
                             >
                               {verifyingId === record.id ? (
                                 <Loader2 size={13} className="animate-spin" />
@@ -1583,43 +1591,91 @@ export default function AttendancePage() {
                               {t("attendance.verify")}
                             </button>
                           )}
-                          {can("attendance:review") &&
-                            manageableIds.has(record.branch_id) &&
-                            record.complaint_status === "OPEN" && (
-                              <button
-                                type="button"
-                                onClick={() => void resolveComplaint(record)}
-                                disabled={resolvingId === record.id}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50"
-                              >
-                                {resolvingId === record.id ? (
-                                  <Loader2 size={13} className="animate-spin" />
-                                ) : (
-                                  <Check size={13} />
-                                )}
-                                {t("attendance.resolveComplaint")}
-                              </button>
-                            )}
-                          {can("attendance:review") &&
-                            manageableIds.has(record.branch_id) && (
+
+                          {canReview && record.complaint_status === "OPEN" && (
+                            <button
+                              type="button"
+                              onClick={() => void resolveComplaint(record)}
+                              disabled={resolvingId === record.id}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50"
+                            >
+                              {resolvingId === record.id ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Check size={13} />
+                              )}
+                              {t("attendance.resolveComplaint")}
+                            </button>
+                          )}
+
+                          {canReview && hasAlert && (
+                            <button
+                              type="button"
+                              onClick={() => openException(record, exceptions)}
+                              title={
+                                record.exception_status === "RESOLVED"
+                                  ? t("attendance.exceptionResolved")
+                                  : t("attendance.exceptionResolve")
+                              }
+                              aria-label={
+                                record.exception_status === "RESOLVED"
+                                  ? t("attendance.exceptionResolved")
+                                  : t("attendance.exceptionResolve")
+                              }
+                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                                record.exception_status === "RESOLVED"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                              }`}
+                            >
+                              <ShieldCheck size={14} />
+                            </button>
+                          )}
+
+                          {hasPhotos && (
+                            <button
+                              type="button"
+                              onClick={() => openPhotos(record)}
+                              title={t("attendance.photoOpen")}
+                              aria-label={t("attendance.photoOpen")}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                            >
+                              <Camera size={14} />
+                            </button>
+                          )}
+
+                          {canReview && (
                             <button
                               type="button"
                               onClick={() => openCorrection(record)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                              title={t("attendance.correct")}
+                              aria-label={t("attendance.correct")}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
                             >
-                              <Pencil size={13} />
-                              {t("attendance.correct")}
+                              <Pencil size={14} />
                             </button>
                           )}
+
                           <button
                             type="button"
                             onClick={() => openComplaint(record)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                            title={
+                              record.complaint
+                                ? t("attendance.editComplaint")
+                                : t("attendance.writeComplaint")
+                            }
+                            aria-label={
+                              record.complaint
+                                ? t("attendance.editComplaint")
+                                : t("attendance.writeComplaint")
+                            }
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                              record.complaint_status === "OPEN"
+                                ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                : "border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                            }`}
                           >
-                            <MessageSquareWarning size={13} />
-                            {record.complaint
-                              ? t("attendance.editComplaint")
-                              : t("attendance.writeComplaint")}
+                            <MessageSquareWarning size={14} />
                           </button>
                         </div>
                       </td>
