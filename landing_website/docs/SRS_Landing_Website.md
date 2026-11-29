@@ -5,8 +5,8 @@
 |---|---|
 | Dự án | Humora – Nền tảng quản lý nhân sự & ca làm việc |
 | Phân hệ | Landing Website (`landing_website`) |
-| Phiên bản tài liệu | 1.0 |
-| Ngày lập | 28/11/2026 |
+| Phiên bản tài liệu | 1.1 |
+| Ngày lập | 29/11/2026 |
 | Chuẩn tham chiếu | IEEE 830 / ISO/IEC/IEEE 29148 (rút gọn) |
 
 ---
@@ -14,17 +14,18 @@
 ## 1. GIỚI THIỆU
 
 ### 1.1 Mục đích
-Tài liệu mô tả đầy đủ yêu cầu chức năng và phi chức năng của Landing Website Humora – trang web giới thiệu sản phẩm, công bố bảng giá, thu thập khách hàng tiềm năng (lead) và mô phỏng thanh toán gói dịch vụ. Tài liệu dành cho nhóm phát triển, kiểm thử, giảng viên hướng dẫn và các bên liên quan.
+Tài liệu mô tả đầy đủ yêu cầu chức năng và phi chức năng của Landing Website Humora – trang web giới thiệu sản phẩm, công bố bảng giá, thu thập khách hàng tiềm năng (lead) vào Supabase kèm gửi email tự động (đính kèm báo giá PDF), kết nối chế độ dùng thử phần mềm (Trial Sandbox) và mô phỏng thanh toán gói dịch vụ. Tài liệu dành cho nhóm phát triển, kiểm thử, giảng viên hướng dẫn và các bên liên quan.
 
 ### 1.2 Phạm vi
-Landing Website là một ứng dụng web tĩnh (Next.js) **không có backend riêng**, gồm các chức năng:
+Landing Website là ứng dụng web xây dựng trên **Next.js 16 (App Router)** kèm API Route Handler nội bộ (`/api/lead`), gồm các chức năng:
 - Giới thiệu sản phẩm Humora (Face ID, GPS/WiFi, xếp & duyệt ca, tính lương, trợ lý AI).
 - Bảng giá động tính theo số nhân viên và kỳ hạn gói.
-- Biểu mẫu liên hệ đa mục đích (Demo, Dùng thử, Báo giá, Câu hỏi khác) gửi tới endpoint bên ngoài.
+- Biểu mẫu liên hệ đa mục đích (Đặt lịch Demo, Dùng thử phần mềm, Nhận báo giá, Câu hỏi khác) lưu lead vào **Supabase** qua RPC `submit_trial_lead` (chống trùng theo email + chủ đề) và gửi email tự động qua **Nodemailer (Gmail SMTP)**, đính kèm PDF bảng giá khi khách chọn Nhận báo giá.
+- Kết nối trực tiếp sang chế độ **Dùng thử phần mềm** (`hr_website/trial`) với không gian dữ liệu mẫu tự khôi phục sau phiên.
 - Luồng thanh toán ví MoMo **mô phỏng** (không trừ tiền thật, phục vụ đồ án).
 - Các trang pháp lý (Chính sách bảo mật, Điều khoản sử dụng), trang Tính năng, trang Đội ngũ.
 
-**Ngoài phạm vi:** đăng ký/đăng nhập tài khoản, cấp phát tài khoản sau thanh toán, tích hợp cổng thanh toán thật, ứng dụng di động và web quản trị Humora.
+**Ngoài phạm vi:** đăng ký/đăng nhập tài khoản chính thức, cấp phát tài khoản trả phí sau thanh toán, tích hợp cổng thanh toán thật, ứng dụng di động và các chức năng quản trị sâu của web quản trị Humora.
 
 ### 1.3 Định nghĩa, từ viết tắt
 | Thuật ngữ | Ý nghĩa |
@@ -39,8 +40,8 @@ Landing Website là một ứng dụng web tĩnh (Next.js) **không có backend 
 | Honeypot | Ô nhập ẩn dùng để bẫy bot spam |
 
 ### 1.4 Tài liệu tham khảo
-- `Nhom4_BaoGia.pdf` – Bảng quy mô và giá.
-- Mã nguồn `landing_website/` (Next.js 16, React 19, Tailwind CSS 4).
+- `public/docs/Humora_Bang_Quy_Mo_Va_Gia.pdf` – Bảng quy mô và giá (đính kèm tự động trong email báo giá).
+- Mã nguồn `landing_website/` (Next.js 16, React 19, Tailwind CSS 4, Nodemailer 10) và `hr_website/supabase/sql/TRIAL_mode.sql`.
 
 ---
 
@@ -49,10 +50,12 @@ Landing Website là một ứng dụng web tĩnh (Next.js) **không có backend 
 ### 2.1 Bối cảnh sản phẩm
 ```mermaid
 flowchart LR
-  V["Khách truy cập"] --> LW["Landing Website (Next.js, tĩnh)"]
-  LW -->|"POST JSON lead"| EP["Lead Endpoint bên ngoài (Formspree / Apps Script / API)"]
+  V["Khách truy cập"] --> LW["Landing Website (Next.js App Router)"]
+  LW -->|"POST /api/lead"| API["Route Handler (/api/lead)"]
+  API -->|"RPC submit_trial_lead"| SB["Supabase (PostgreSQL + RLS)"]
+  API -->|"Nodemailer (Gmail SMTP + PDF)"| MAIL["Email nhóm & khách hàng"]
+  LW -->|"Chuyển hướng dùng thử"| TRIAL["Humora Web Quản trị (/trial Sandbox)"]
   LW -->|"Mô phỏng"| MM["Luồng thanh toán MoMo giả lập (client-side)"]
-  LW -.->|"Giới thiệu"| APP["Humora App di động + Web quản trị"]
 ```
 
 ### 2.2 Sơ đồ trang (Sitemap)
@@ -60,19 +63,20 @@ flowchart LR
 |---|---|
 | `/` | Trang chủ: Hero, TrustBar, Pricing, PainPoints, Solution, FeatureBento, HowItWorks, Audience, SocialProof, FAQ, FinalCta |
 | `/features` | Danh sách tính năng chi tiết |
-| `/contact` | Biểu mẫu liên hệ (tham số `intent`, `plan`, `employees`) |
+| `/contact` | Biểu mẫu liên hệ đa ngữ cảnh (tham số `intent`, `plan`, `employees`) |
 | `/payment` | Thanh toán MoMo mô phỏng (tham số `plan`, `employees`) |
 | `/team` | Giới thiệu đội ngũ (5 thành viên) |
 | `/privacy` | Chính sách bảo mật |
 | `/terms` | Điều khoản sử dụng |
+| `/api/lead` | API Route Handler xử lý lưu lead vào Supabase và gửi email tự động |
 
 ### 2.3 Tác nhân (Actors)
 | Tác nhân | Mô tả |
 |---|---|
-| Khách truy cập | Chủ cửa hàng / doanh nghiệp / quản lý nhân sự tìm hiểu sản phẩm |
-| Bot spam | Tác nhân tự động gửi biểu mẫu – cần bị chặn |
-| Quản trị nội dung | Thành viên nhóm cập nhật giá, thông tin liên hệ, pháp lý qua mã nguồn/biến môi trường |
-| Lead Endpoint | Hệ thống bên ngoài nhận dữ liệu biểu mẫu |
+| Khách truy cập | Chủ cửa hàng / doanh nghiệp / quản lý nhân sự tìm hiểu sản phẩm, tính giá, dùng thử hoặc gửi yêu cầu |
+| Bot spam | Tác nhân tự động gửi biểu mẫu – cần bị chặn bằng honeypot |
+| Quản trị nội dung | Thành viên nhóm cập nhật giá, thông tin liên hệ, pháp lý, tệp PDF báo giá qua mã nguồn/biến môi trường |
+| Supabase & Gmail SMTP | Hệ thống lưu trữ `trial_leads` qua RPC và gửi email thông báo/xác nhận tự động |
 
 ### 2.4 Sơ đồ Use Case
 ```mermaid
@@ -91,13 +95,15 @@ flowchart LR
 ```
 
 ### 2.5 Ràng buộc
-- Site tĩnh, không có máy chủ ứng dụng hay cơ sở dữ liệu riêng.
+- Giao diện pre-render/tối ưu SEO kết hợp Route Handler `/api/lead` chạy phía máy chủ; không lưu thông tin xác thực SMTP ở phía client.
+- Bảng `trial_leads` trên Supabase bật RLS, chặn đọc trực tiếp PII và chỉ cho ghi qua RPC `submit_trial_lead` (`SECURITY DEFINER`).
 - Ngôn ngữ hiển thị: Tiếng Việt (`lang="vi"`), font hỗ trợ bộ ký tự tiếng Việt.
 - Thanh toán chỉ mô phỏng; mọi màn hình liên quan phải ghi rõ "mô phỏng, không trừ tiền thật".
 - Định dạng tiền tệ cố định `1.234.567` (không phụ thuộc locale) để SSR và client khớp nhau.
 
 ### 2.6 Giả định & phụ thuộc
-- Biến môi trường `NEXT_PUBLIC_LEAD_ENDPOINT` được cấu hình khi triển khai production.
+- Cấu hình biến môi trường Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) và đường dẫn dùng thử (`NEXT_PUBLIC_HR_APP_URL`, mặc định `https://system.humoraa.id.vn`).
+- Cấu hình biến môi trường Gmail SMTP (`SMTP_USER`, `SMTP_PASS`, `LEAD_NOTIFY_EMAIL`) để kích hoạt tính năng gửi email tự động và đính kèm PDF báo giá.
 - Trình duyệt hỗ trợ ES2020+, Clipboard API (cho chức năng sao chép mã giao dịch).
 
 ---
@@ -143,21 +149,21 @@ flowchart LR
 
 Phí tối thiểu: 400.000 ₫/kỳ.
 
-### 3.4 FR-CONTACT – Biểu mẫu liên hệ (UC04)
+### 3.4 FR-CONTACT – Biểu mẫu liên hệ, Lưu Lead & Dùng thử (UC04)
 | ID | Yêu cầu |
 |---|---|
-| FR-CT-01 | Biểu mẫu có 4 chủ đề: Đặt lịch Demo (`demo`), Dùng thử miễn phí 14 ngày (`trial`), Nhận báo giá (`quote`), Câu hỏi khác (`other`). Tiêu đề, mô tả và nhãn nút gửi thay đổi theo chủ đề. |
+| FR-CT-01 | Biểu mẫu có 4 chủ đề: Đặt lịch Demo (`demo`), Dùng thử phần mềm (`trial`), Nhận báo giá (`quote`), Câu hỏi khác (`other`). Tiêu đề, mô tả, cam kết và nhãn nút gửi thay đổi theo chủ đề. |
 | FR-CT-02 | Khởi tạo giá trị từ URL: `intent` → chủ đề (sai/thiếu → `other`), `plan` → gói (chỉ nhận `basic/advanced/premium/enterprise`), `employees` → số NV (1–99999). Khi tham số URL thay đổi, form được khởi tạo lại. |
-| FR-CT-03 | Các trường: Họ và tên*, Email*, Số điện thoại, Tên doanh nghiệp, Số nhân viên, Gói quan tâm, Lời nhắn (* bắt buộc). |
-| FR-CT-04 | Kiểm tra hợp lệ phía client: tên ≥ 2 ký tự; email bắt buộc và đúng định dạng; SĐT (nếu có) khớp `^[0-9+().\s-]{8,16}$`; số NV chỉ gồm 1–5 chữ số. Lỗi hiển thị dưới trường và focus vào trường lỗi đầu tiên. |
+| FR-CT-03 | Các trường chung: Họ và tên*, Email*, Số điện thoại, Tên doanh nghiệp, Lời nhắn (* bắt buộc). Các trường theo chủ đề: Số NV & Gói (khi khác `other`); Hình thức gặp & Thời gian thuận tiện (`demo`); Số chi nhánh & Chu kỳ thanh toán (`quote`); Chủ đề câu hỏi (`other`, bắt buộc lời nhắn ≥ 5 ký tự). |
+| FR-CT-04 | Kiểm tra hợp lệ phía client: tên ≥ 2 ký tự; email bắt buộc và đúng định dạng; SĐT (nếu có) khớp `^[0-9+().\s-]{8,16}$`; số NV 1–5 chữ số; số chi nhánh 1–4 chữ số. Lỗi hiển thị dưới trường và focus vào trường lỗi đầu tiên. |
 | FR-CT-05 | Ô số nhân viên tự loại bỏ ký tự không phải số, tối đa 5 chữ số. |
 | FR-CT-06 | Hiển thị khối "Bạn đang quan tâm" tóm tắt gói + số NV + giá ước tính; nếu > 500 NV hoặc chọn Doanh nghiệp thì báo "báo giá riêng". |
 | FR-CT-07 | Chống spam bằng honeypot `website`: nếu bị điền, giả lập thành công nhưng không gửi dữ liệu. |
-| FR-CT-08 | Gửi `POST` JSON tới `NEXT_PUBLIC_LEAD_ENDPOINT` với payload: `topic, name, email, phone, company, employees, plan, message, source="landing"`. |
+| FR-CT-08 | Gửi `POST` JSON tới `/api/lead`. API Route validate phía server, gọi Supabase RPC `submit_trial_lead` lưu vào `trial_leads` (chống trùng theo `lower(email) + topic`), đồng thời gửi email tự động qua Nodemailer (Gmail SMTP): báo về hộp thư nhóm và gửi email xác nhận HTML cho khách (riêng `quote` tự đính kèm file PDF `Humora_Bang_Quy_Mo_Va_Gia.pdf`). |
 | FR-CT-09 | Trong lúc gửi: vô hiệu nút, hiển thị spinner và "Đang gửi…". |
-| FR-CT-10 | Thành công: hiển thị "Cảm ơn {tên}!", nút "Về trang chủ" và "Gửi yêu cầu khác". |
-| FR-CT-11 | Thất bại: nếu chưa cấu hình endpoint (môi trường dev) báo hướng dẫn cấu hình; các trường hợp khác báo "Chưa gửi được yêu cầu. Vui lòng thử lại sau ít phút." Hệ thống **không được** báo thành công giả khi chưa có endpoint. |
-| FR-CT-12 | Hiển thị cam kết: phản hồi trong ngày làm việc, không cần thẻ tín dụng, hỗ trợ thiết lập ban đầu; và liên kết Chính sách bảo mật. |
+| FR-CT-10 | Thành công: với chủ đề `trial`, chuyển hướng thẳng sang không gian dùng thử (`hr_website/trial`). Với `demo`/`quote`/`other`, hiển thị tóm tắt yêu cầu vừa gửi, quy trình 2 bước tiếp theo, nút "Dùng thử phần mềm ngay trong lúc chờ" cùng nút quay về trang chủ/bảng giá hoặc gửi yêu cầu khác. |
+| FR-CT-11 | Thất bại: nếu chưa cấu hình biến Supabase (môi trường dev) báo hướng dẫn cấu hình `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY`; các trường hợp khác báo "Chưa gửi được yêu cầu. Vui lòng thử lại sau ít phút." Nếu lỗi SMTP tạm thời, không làm hỏng luồng ghi nhận lead. |
+| FR-CT-12 | Hiển thị danh sách cam kết riêng theo từng chủ đề và liên kết Chính sách bảo mật. |
 | FR-CT-13 | Thông tin liên hệ (email/hotline/địa chỉ) lấy từ `lib/contact.ts`; trường rỗng thì ẩn. |
 
 ### 3.5 FR-PAY – Thanh toán MoMo mô phỏng (UC05)
@@ -228,8 +234,8 @@ stateDiagram-v2
 | Loại | Mô tả |
 |---|---|
 | Giao diện người dùng | Responsive (mobile → desktop), Tailwind CSS, font Plus Jakarta Sans + Inter, màu chủ đạo xanh dương; màu MoMo `#A50064` cho khu thanh toán. |
-| Giao diện phần mềm | Lead endpoint HTTP(S) nhận `POST application/json`, trả mã 2xx khi thành công. |
-| Giao diện liên lạc | Liên kết `tel:`, `mailto:`, mạng xã hội, website `humoraa.id.vn`. |
+| Giao diện phần mềm | API nội bộ `POST /api/lead` → Supabase PostgREST RPC `/rest/v1/rpc/submit_trial_lead` và Gmail SMTP (Nodemailer) kèm đính kèm PDF báo giá; liên kết chuyển hướng tới `hr_website/trial`. |
+| Giao diện liên lạc | Liên kết `tel:`, `mailto:`, email tự động HTML, mạng xã hội, website `humoraa.id.vn`. |
 
 ---
 
@@ -237,11 +243,11 @@ stateDiagram-v2
 
 | ID | Nhóm | Yêu cầu |
 |---|---|---|
-| NFR-01 | Hiệu năng | Trang tĩnh pre-render; tải lần đầu < 3 giây trên 4G; tính giá cập nhật tức thời (< 100 ms) khi kéo thanh trượt. |
+| NFR-01 | Hiệu năng | Trang giao diện pre-render tải lần đầu < 3 giây trên 4G; tính giá cập nhật tức thời (< 100 ms) khi kéo thanh trượt; gửi email song song bằng `Promise.all`. |
 | NFR-02 | Khả dụng | Giao diện tiếng Việt, thông báo lỗi rõ ràng, có gợi ý (hint) và placeholder ví dụ. |
 | NFR-03 | Trợ năng (WCAG 2.1 AA) | Mọi input có `label`; lỗi gắn `aria-invalid`/`aria-describedby`; thông báo dùng `role="alert"`/`aria-live`; modal dùng `role="dialog" aria-modal`; focus chuyển tới tiêu đề thành công; có `focus-visible` outline; tôn trọng `prefers-reduced-motion`. |
 | NFR-04 | Responsive | Hiển thị đúng từ 360 px đến ≥ 1440 px. |
-| NFR-05 | Bảo mật | Không lưu dữ liệu cá nhân phía client; honeypot chống bot; endpoint cấu hình qua biến môi trường; không xử lý thông tin thanh toán thật. |
+| NFR-05 | Bảo mật | Không lộ thông tin SMTP phía client; bảng `trial_leads` bật RLS cấm đọc PII trực tiếp; escape HTML trong nội dung email; honeypot chống bot; không xử lý thông tin thanh toán thật. |
 | NFR-06 | Minh bạch | Mọi màn hình thanh toán ghi rõ là mô phỏng, không trừ tiền, không cấp tài khoản. |
 | NFR-07 | Nhất quán dữ liệu | Giá trên trang chủ, trang liên hệ và trang thanh toán dùng chung một nguồn (`components/pricing/data.ts`). |
 | NFR-08 | Bảo trì | Giá, thông tin liên hệ, thông tin pháp lý tập trung trong `pricing/data.ts`, `lib/contact.ts`, `lib/legal.ts`. TypeScript strict, ESLint. |
@@ -259,7 +265,8 @@ stateDiagram-v2
 | BR-03 | Trên 500 NV không thanh toán trực tuyến, chuyển sang báo giá riêng. |
 | BR-04 | Ba gói có phạm vi chức năng như nhau, chỉ khác thời hạn. |
 | BR-05 | % tiết kiệm = (giá tháng gói 1 tháng − tổng gói / số tháng) / giá tháng gói 1 tháng, làm tròn. |
-| BR-06 | Dùng thử miễn phí 14 ngày, không cần thẻ tín dụng. |
+| BR-06 | Dùng thử phần mềm miễn phí ngay trên trình duyệt với không gian dữ liệu mẫu (không cần thẻ tín dụng, không lưu dữ liệu khi thoát và tự khôi phục trạng thái mẫu). |
+| BR-07 | Không lưu trùng lead cùng cặp `(lower(email), topic)` trong `trial_leads`, nhưng khách đã dùng thử vẫn gửi được yêu cầu Demo hoặc Báo giá. |
 
 ---
 
@@ -270,9 +277,9 @@ stateDiagram-v2
 | TC-01 | Kéo thanh trượt tới 5 NV, xem gói 1 tháng | 5 × 20.000 = 100.000 < 400.000 → tổng 400.000 ₫, hiện ghi chú phí tối thiểu |
 | TC-02 | Chọn 30 NV, gói 1 năm | 30 × 50.000 = 1.500.000 ₫; hiện % tiết kiệm so với 12 × 525.000 |
 | TC-03 | Kéo tới 501 NV | Ẩn thẻ giá, hiện "Liên hệ báo giá riêng" |
-| TC-04 | Mở `/contact?intent=trial&plan=advanced&employees=40` | Chủ đề Dùng thử, gói 3 tháng, 40 NV, khối "Bạn đang quan tâm" đúng giá |
-| TC-05 | Gửi form thiếu email | Lỗi "Vui lòng nhập email.", focus vào ô email |
-| TC-06 | Gửi form khi chưa cấu hình endpoint (dev) | Báo lỗi hướng dẫn cấu hình, không báo thành công |
+| TC-04 | Mở `/contact?intent=trial&plan=advanced&employees=40` | Chủ đề Dùng thử phần mềm, gói 3 tháng, 40 NV, khối "Bạn đang quan tâm" đúng giá; gửi thành công chuyển sang `hr_website/trial` |
+| TC-05 | Gửi form chọn `quote` với email hợp lệ | Lưu vào `trial_leads`, gửi email thông báo nhóm & email xác nhận khách kèm đính kèm `Humora_Bang_Quy_Mo_Va_Gia.pdf` |
+| TC-06 | Gửi form thiếu email hoặc chưa cấu hình Supabase (dev) | Báo lỗi cụ thể (focus ô email / hướng dẫn cấu hình biến môi trường), không báo thành công giả |
 | TC-07 | Điền ô honeypot và gửi | Hiển thị thành công, không có request mạng |
 | TC-08 | `/payment` không tham số | Mặc định gói 1 tháng, ô NV trống, nút bị vô hiệu |
 | TC-09 | Nhập SĐT `12345` rồi thanh toán | Lỗi "Nhập số điện thoại MoMo gồm 10 chữ số, bắt đầu bằng 0." |

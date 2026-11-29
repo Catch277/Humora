@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   Clock3,
+  FileDown,
   Loader2,
   Plus,
   Receipt,
@@ -65,6 +66,7 @@ import {
   shiftPayrollMonth,
 } from "@/lib/usecases/payrollPeriod";
 import { normalizeForSearch } from "@/lib/searchText";
+import { printPayslipPdf } from "@/lib/payslipPrint";
 import { useUrlSearchQuery } from "@/lib/useUrlSearchQuery";
 
 /** The SCRUM-24 directory row this screen needs: a name, a role and the branch the payslip is filed under. */
@@ -205,8 +207,28 @@ export default function PayrollPage() {
   /** SCRUM-93: what the owner typed into "Lương thực nhận"; seeded from the payslip's current net. */
   const [netDraft, setNetDraft] = useState("");
   const [query, setQuery] = useState("");
+  const [orgName, setOrgName] = useState("Humora");
+  const [printingId, setPrintingId] = useState<string | null>(null);
 
   useUrlSearchQuery(setQuery);
+
+  // Đọc tên tổ chức để in trên tiêu đề Phiếu lương PDF
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/organizations/current", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { organization?: { name?: string } | null } | null) => {
+        if (!cancelled && payload?.organization?.name) {
+          setOrgName(payload.organization.name);
+        }
+      })
+      .catch(() => {
+        // Giữ mặc định "Humora"
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Đồng bộ tháng từ tham số `?month=YYYY-MM` khi bấm kết quả Bảng lương từ thanh tìm kiếm nhanh
   useEffect(() => {
@@ -578,6 +600,38 @@ export default function PayrollPage() {
     setVoidReason("");
     setDisputeNote("");
     setNetDraft("");
+  }
+
+  async function handleExportPdf(slipId: string, existingDetail?: PayslipDetail | null) {
+    if (printingId) {
+      return;
+    }
+
+    setPrintingId(slipId);
+    try {
+      let target = existingDetail ?? null;
+      if (!target || target.payslip.id !== slipId) {
+        const response = await fetch(`/api/payroll/payslips/${slipId}`, {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          setActionFailure(await failureOf(response));
+          return;
+        }
+        target = (await response.json()) as PayslipDetail;
+      }
+
+      printPayslipPdf({
+        detail: target,
+        organizationName: orgName,
+        employeeName: employeeName(target.payslip.employee_id),
+        branchName: branchNameOf(target.payslip.branch_id),
+      });
+    } catch {
+      setActionFailure({ status: 500 });
+    } finally {
+      setPrintingId(null);
+    }
   }
 
   /**
@@ -1297,7 +1351,7 @@ export default function PayrollPage() {
                     <th className="whitespace-nowrap px-4 py-3 text-right font-medium">
                       {t("payroll.table.deduction")}
                     </th>
-                    <th className="whitespace-nowrap px-4 py-3 text-right font-medium">
+                    <th className="whitespace-nowrap bg-surface-accent px-4 py-3 text-right font-semibold text-primary">
                       {t("payroll.table.net")}
                     </th>
                     <th className="whitespace-nowrap px-4 py-3 font-medium">
@@ -1309,8 +1363,22 @@ export default function PayrollPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredPayslips.map((slip) => (
-                    <tr key={slip.id} className="hover:bg-surface-muted/60">
+                  {filteredPayslips.map((slip) => {
+                    const hasOpenDispute =
+                      Boolean(slip.disputed_at) && !slip.dispute_resolved_at;
+                    const rowAccent = hasOpenDispute
+                      ? "border-l-4 border-l-rose-500 bg-rose-50/40"
+                      : slip.status === "PUBLISHED"
+                        ? "border-l-4 border-l-emerald-500 even:bg-surface-muted/60"
+                        : slip.status === "DRAFT"
+                          ? "border-l-4 border-l-amber-400 even:bg-surface-muted/60"
+                          : "border-l-4 border-l-slate-300 opacity-65 even:bg-surface-muted/60";
+
+                    return (
+                    <tr
+                      key={slip.id}
+                      className={`transition-colors hover:bg-surface-accent/60 ${rowAccent}`}
+                    >
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">
                           {employeeName(slip.employee_id)}
@@ -1351,7 +1419,7 @@ export default function PayrollPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-right text-slate-700">
                         {formatCurrency(slip.deduction_amount, locale)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-900">
+                      <td className="whitespace-nowrap bg-surface-accent/60 px-4 py-3 text-right font-bold text-primary">
                         {formatCurrency(slip.net_amount, locale)}
                       </td>
                       <td className="px-4 py-3">
@@ -1374,17 +1442,95 @@ export default function PayrollPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openDetail(slip.id)}
-                          className="min-h-10 whitespace-nowrap rounded-lg border border-slate-200/80 px-3 text-xs font-medium text-slate-600 hover:bg-surface-muted"
-                        >
-                          {t("payroll.table.detail")}
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleExportPdf(slip.id)}
+                            disabled={printingId !== null}
+                            title="Xuất phiếu lương PDF (A4)"
+                            className="inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-lg border border-blue-200 bg-surface-accent px-2.5 text-xs font-medium text-primary transition-colors hover:bg-surface-accent-strong disabled:opacity-60"
+                          >
+                            {printingId === slip.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <FileDown className="h-3.5 w-3.5" />
+                            )}
+                            PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDetail(slip.id)}
+                            className="min-h-10 whitespace-nowrap rounded-lg border border-slate-200/80 px-3 text-xs font-medium text-slate-600 hover:bg-surface-muted"
+                          >
+                            {t("payroll.table.detail")}
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
+                <tfoot className="border-t border-slate-200/80 bg-surface-muted font-semibold text-slate-900">
+                  <tr>
+                    <td colSpan={2} className="px-4 py-3 text-xs uppercase tracking-wide text-slate-500">
+                      Tổng cộng ({filteredPayslips.length} phiếu)
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {t("payroll.hoursValue", {
+                        hours: formatNumber(
+                          hoursValue(
+                            filteredPayslips.reduce(
+                              (sum, s) => sum + s.regular_minutes,
+                              0,
+                            ),
+                          ),
+                          locale,
+                        ),
+                      })}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {t("payroll.hoursValue", {
+                        hours: formatNumber(
+                          hoursValue(
+                            filteredPayslips.reduce(
+                              (sum, s) => sum + s.overtime_minutes,
+                              0,
+                            ),
+                          ),
+                          locale,
+                        ),
+                      })}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {formatCurrency(
+                        filteredPayslips.reduce((sum, s) => sum + s.work_amount, 0),
+                        locale,
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {formatCurrency(
+                        filteredPayslips.reduce((sum, s) => sum + s.gross_amount, 0),
+                        locale,
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {formatCurrency(
+                        filteredPayslips.reduce(
+                          (sum, s) => sum + s.deduction_amount,
+                          0,
+                        ),
+                        locale,
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap bg-surface-accent px-4 py-3 text-right text-sm font-bold text-primary">
+                      {formatCurrency(
+                        filteredPayslips.reduce((sum, s) => sum + s.net_amount, 0),
+                        locale,
+                      )}
+                    </td>
+                    <td colSpan={2} className="px-4 py-3" />
+                  </tr>
+                </tfoot>
               </table>
             </div>
           )}
@@ -1987,14 +2133,33 @@ export default function PayrollPage() {
                   })}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={closeDetail}
-                aria-label={t("payroll.detail.close")}
-                className="rounded-lg p-2 text-slate-500 hover:bg-surface-muted"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {detailPayslip && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleExportPdf(detailPayslip.id, detail)
+                    }
+                    disabled={printingId !== null}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-surface-accent px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-surface-accent-strong disabled:opacity-60"
+                  >
+                    {printingId === detailPayslip.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileDown className="h-3.5 w-3.5" />
+                    )}
+                    Xuất PDF
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeDetail}
+                  aria-label={t("payroll.detail.close")}
+                  className="rounded-lg p-2 text-slate-500 hover:bg-surface-muted"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </header>
 
             <div className="flex-1 overflow-y-auto px-4 py-4">
