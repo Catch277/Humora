@@ -104,7 +104,7 @@ export default function SocialProof() {
                 Chương trình khách hàng sáng lập
               </h3>
               <p className="mt-3 max-w-xl leading-relaxed text-body">
-                Dùng thử miễn phí, được ưu tiên hỗ trợ thiết lập, và ý kiến của bạn
+                Dùng thử phần mềm miễn phí, được ưu tiên hỗ trợ thiết lập, và ý kiến của bạn
                 đi thẳng vào những tính năng chúng tôi làm tiếp theo.
               </p>
             </div>

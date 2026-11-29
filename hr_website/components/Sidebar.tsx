@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -11,12 +11,14 @@ import BrandMark from "@/components/BrandMark";
 import { visibleNavigation } from "@/components/navigation";
 import { useLocale } from "@/components/LocaleProvider";
 import { useProfile } from "@/components/ProfileProvider";
-import { isShellLessPath } from "@/lib/publicPaths";
+import { useTrial } from "@/components/TrialModeProvider";
+import { isPublicPath, isShellLessPath } from "@/lib/publicPaths";
 import {
   SIDEBAR_COOKIE,
   SIDEBAR_COOKIE_MAX_AGE_SECONDS,
   type SidebarState,
 } from "@/lib/sidebarPreference";
+import { isTrialAllowedPath } from "@/lib/trial";
 
 type SidebarProps = {
   /** Resolved from the `humora-sidebar` cookie by `app/layout.tsx`. */
@@ -41,11 +43,12 @@ type SidebarProps = {
 export default function Sidebar({ initialCollapsed = false }: SidebarProps) {
   const pathname = usePathname();
   const { can } = useProfile();
+  const { isTrial, promptUpgrade } = useTrial();
   const { t } = useLocale();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
 
   // Onboarding screens hide the navigation (every link would bounce back) but keep the header.
-  if (isShellLessPath(pathname)) {
+  if (isShellLessPath(pathname) || isPublicPath(pathname)) {
     return null;
   }
 
@@ -117,6 +120,41 @@ export default function Sidebar({ initialCollapsed = false }: SidebarProps) {
               const isActive = pathname === item.href;
               const Icon = item.icon;
               const label = t(item.labelKey);
+              const isLocked = isTrial && !isTrialAllowedPath(item.href);
+
+              if (isLocked) {
+                return (
+                  <button
+                    key={item.href}
+                    type="button"
+                    onClick={() => promptUpgrade(label)}
+                    title={
+                      collapsed
+                        ? `${label} (Cần mua gói)`
+                        : "Tính năng thuộc gói trả phí"
+                    }
+                    className={`group relative flex w-full items-center rounded-lg py-2.5 text-left text-[13px] text-slate-400 transition-colors hover:bg-amber-50/70 hover:text-slate-700 ${
+                      collapsed ? "justify-center px-0" : "gap-3 px-3"
+                    }`}
+                  >
+                    <Icon
+                      size={17}
+                      className="shrink-0 text-slate-300 transition-colors group-hover:text-amber-600"
+                    />
+                    <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>
+                      {label}
+                    </span>
+                    <Lock
+                      size={collapsed ? 11 : 13}
+                      className={
+                        collapsed
+                          ? "absolute right-2 top-1.5 text-amber-500"
+                          : "ml-auto shrink-0 text-amber-500/80 transition-colors group-hover:text-amber-600"
+                      }
+                    />
+                  </button>
+                );
+              }
 
               return (
                 <Link

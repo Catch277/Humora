@@ -36,6 +36,7 @@ import { NextResponse } from "next/server";
 
 import { SupabaseUserRepository } from "@/lib/infrastructure/repositories/SupabaseUserRepository";
 import { createSupabaseServerClient } from "@/lib/infrastructure/supabaseClient";
+import { isTrialUser } from "@/lib/trial";
 import { GetUserUseCase } from "@/lib/usecases/GetUserUseCase";
 
 export async function GET() {
@@ -63,7 +64,10 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json(profile);
+    return NextResponse.json({
+      ...profile,
+      is_trial: isTrialUser(user.id, user.email),
+    });
   } catch (error) {
     console.error("Failed to get the current session profile", error);
     return NextResponse.json(

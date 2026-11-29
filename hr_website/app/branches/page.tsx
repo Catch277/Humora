@@ -32,6 +32,7 @@ import {
   branchAssetToken,
   formatFacilityAssetCode,
 } from "@/lib/usecases/facilityAssetCode";
+import { useUrlSearchQuery } from "@/lib/useUrlSearchQuery";
 
 type Branch = {
   id: string;
@@ -143,6 +144,7 @@ export default function BranchesPage() {
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
   const [query, setQuery] = useState("");
+  useUrlSearchQuery(setQuery);
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<ModalState>(null);
   const [form, setForm] = useState<BranchForm>(EMPTY_FORM);

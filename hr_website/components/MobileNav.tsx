@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { Lock, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +11,9 @@ import OrganizationCard from "@/components/OrganizationCard";
 import { visibleNavigation } from "@/components/navigation";
 import { useLocale } from "@/components/LocaleProvider";
 import { useProfile } from "@/components/ProfileProvider";
+import { useTrial } from "@/components/TrialModeProvider";
 import { isShellLessPath } from "@/lib/publicPaths";
+import { isTrialAllowedPath } from "@/lib/trial";
 
 /**
  * The phone navigation: a hamburger that opens the same list the desktop sidebar shows.
@@ -28,6 +30,7 @@ import { isShellLessPath } from "@/lib/publicPaths";
 export default function MobileNav() {
   const pathname = usePathname();
   const { can } = useProfile();
+  const { isTrial, promptUpgrade } = useTrial();
   const { t } = useLocale();
   /**
    * The pathname the drawer was opened at, rather than a boolean: navigating makes `isOpen` false by
@@ -156,6 +159,26 @@ export default function MobileNav() {
                   {group.items.map((item) => {
                     const isActive = pathname === item.href;
                     const Icon = item.icon;
+                    const label = t(item.labelKey);
+                    const isLocked = isTrial && !isTrialAllowedPath(item.href);
+
+                    if (isLocked) {
+                      return (
+                        <button
+                          key={item.href}
+                          type="button"
+                          onClick={() => {
+                            setOpenedAt(null);
+                            promptUpgrade(label);
+                          }}
+                          className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm text-slate-400 transition-colors hover:bg-amber-50/70 hover:text-slate-700"
+                        >
+                          <Icon size={18} className="shrink-0 text-slate-300" />
+                          <span className="min-w-0 flex-1 truncate">{label}</span>
+                          <Lock size={14} className="ml-auto shrink-0 text-amber-500/80" />
+                        </button>
+                      );
+                    }
 
                     return (
                       <Link
@@ -173,7 +196,7 @@ export default function MobileNav() {
                           size={18}
                           className={isActive ? "text-primary" : "text-slate-400"}
                         />
-                        {t(item.labelKey)}
+                        {label}
                       </Link>
                     );
                   })}

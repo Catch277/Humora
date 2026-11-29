@@ -3,7 +3,7 @@ import HeroVisual from "./HeroVisual";
 
 const TRUST_ITEMS = [
   "Không cần thẻ tín dụng",
-  "Cài đặt trong 15 phút",
+  "Trải nghiệm ngay với dữ liệu mẫu",
   "Hỗ trợ tiếng Việt",
 ];
 
@@ -20,7 +20,7 @@ export default function Hero() {
   return (
     <section
       id="hero"
-      className="relative isolate flex min-h-svh items-center overflow-hidden bg-white pb-12 pt-24 lg:pt-20"
+      className="relative isolate flex items-center overflow-hidden bg-white pb-12 pt-24 lg:pb-16 lg:pt-28"
     >
       {/* Vệt xanh mờ phía sau mockup – để lớp kính có thứ để làm mờ */}
       <div
@@ -47,13 +47,13 @@ export default function Hero() {
               href="/contact?intent=trial"
               className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-6 py-3.5 text-base font-semibold text-white shadow-[0_10px_24px_-8px_rgba(37,99,235,0.65)] transition duration-200 hover:-translate-y-0.5 hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
-              Dùng thử miễn phí 14 ngày
+              Dùng thử phần mềm
             </Link>
             <Link
               href="/contact?intent=demo"
               className="group inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-base font-semibold text-ink transition-colors duration-200 hover:border-blue-600 hover:bg-brand-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
-              Đặt lịch Demo 20 phút
+              Đặt lịch Demo sản phẩm
               <svg viewBox="0 0 20 20" className="size-4 transition-transform duration-200 group-hover:translate-x-1" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M4 10h12M11 5l5 5-5 5" />
               </svg>

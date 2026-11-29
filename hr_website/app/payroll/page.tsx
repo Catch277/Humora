@@ -6,10 +6,12 @@ import {
   ChevronRight,
   CircleDollarSign,
   Clock3,
+  FileDown,
   Loader2,
   Plus,
   Receipt,
   RefreshCw,
+  Search,
   Trash2,
   TriangleAlert,
   Wallet,
@@ -63,6 +65,9 @@ import {
   payrollMonthLabel,
   shiftPayrollMonth,
 } from "@/lib/usecases/payrollPeriod";
+import { normalizeForSearch } from "@/lib/searchText";
+import { printPayslipPdf } from "@/lib/payslipPrint";
+import { useUrlSearchQuery } from "@/lib/useUrlSearchQuery";
 
 /** The SCRUM-24 directory row this screen needs: a name, a role and the branch the payslip is filed under. */
 type StaffMember = {
@@ -201,6 +206,37 @@ export default function PayrollPage() {
   const [disputeNote, setDisputeNote] = useState("");
   /** SCRUM-93: what the owner typed into "Lương thực nhận"; seeded from the payslip's current net. */
   const [netDraft, setNetDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [orgName, setOrgName] = useState("Humora");
+  const [printingId, setPrintingId] = useState<string | null>(null);
+
+  useUrlSearchQuery(setQuery);
+
+  // Đọc tên tổ chức để in trên tiêu đề Phiếu lương PDF
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/organizations/current", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { organization?: { name?: string } | null } | null) => {
+        if (!cancelled && payload?.organization?.name) {
+          setOrgName(payload.organization.name);
+        }
+      })
+      .catch(() => {
+        // Giữ mặc định "Humora"
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Đồng bộ tháng từ tham số `?month=YYYY-MM` khi bấm kết quả Bảng lương từ thanh tìm kiếm nhanh
+  useEffect(() => {
+    const m = new URLSearchParams(window.location.search).get("month");
+    if (m && /^\d{4}-\d{2}$/.test(m)) {
+      void Promise.resolve().then(() => setMonth(m));
+    }
+  }, []);
 
   /** SCRUM-99: the resync dialog and the reconciliation of the open month. */
   const [syncOpen, setSyncOpen] = useState(false);
@@ -566,6 +602,38 @@ export default function PayrollPage() {
     setNetDraft("");
   }
 
+  async function handleExportPdf(slipId: string, existingDetail?: PayslipDetail | null) {
+    if (printingId) {
+      return;
+    }
+
+    setPrintingId(slipId);
+    try {
+      let target = existingDetail ?? null;
+      if (!target || target.payslip.id !== slipId) {
+        const response = await fetch(`/api/payroll/payslips/${slipId}`, {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          setActionFailure(await failureOf(response));
+          return;
+        }
+        target = (await response.json()) as PayslipDetail;
+      }
+
+      printPayslipPdf({
+        detail: target,
+        organizationName: orgName,
+        employeeName: employeeName(target.payslip.employee_id),
+        branchName: branchNameOf(target.payslip.branch_id),
+      });
+    } catch {
+      setActionFailure({ status: 500 });
+    } finally {
+      setPrintingId(null);
+    }
+  }
+
   /**
    * SCRUM-92: the rate dialog is shared with `/staff`, so the page only says *whose* rates to show. It opens
    * on the history when the employee already has a rate and on the form when they have none — which is the
@@ -924,6 +992,33 @@ export default function PayrollPage() {
   const detailPayslip = detail?.payslip ?? null;
   const isOwnPayslip = detailPayslip?.employee_id === viewerId;
 
+  const normalizedQuery = normalizeForSearch(query.trim());
+  const filteredPayslips = useMemo(() => {
+    const all = data?.payslips ?? [];
+    if (!normalizedQuery) return all;
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    return all.filter((slip) => {
+      const emp =
+        data?.staff.find((s) => s.id === slip.employee_id)?.full_name ??
+        slip.employee_id;
+      const br =
+        (slip.branch_id
+          ? data?.branches.find((b) => b.id === slip.branch_id)?.name
+          : "") ?? "";
+      const hay = normalizeForSearch(`${emp} ${br}`);
+      return tokens.every((tk) => hay.includes(tk));
+    });
+  }, [data, normalizedQuery]);
+
+  const filteredRateRows = useMemo(() => {
+    if (!normalizedQuery) return rateRows;
+    const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+    return rateRows.filter(({ member }) => {
+      const hay = normalizeForSearch(member.full_name);
+      return tokens.every((tk) => hay.includes(tk));
+    });
+  }, [rateRows, normalizedQuery]);
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -1183,21 +1278,51 @@ export default function PayrollPage() {
             </span>
           </div>
 
+          {managesPayroll && (
+            <div className="border-b border-slate-200/80 px-4 py-3">
+              <div className="relative max-w-md">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  spellCheck={false}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Tìm theo tên nhân viên hoặc chi nhánh"
+                  className="w-full rounded-xl border border-slate-200/80 bg-app py-2 pl-9 pr-8 text-sm text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-blue-500/15"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Xóa tìm kiếm"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="flex items-center gap-2 px-4 py-10 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
               {t("payroll.loading")}
             </div>
-          ) : (data?.payslips ?? []).length === 0 ? (
+          ) : filteredPayslips.length === 0 ? (
             <div className="px-4 py-10 text-center">
               <Banknote className="mx-auto h-8 w-8 text-slate-300" />
               <p className="mt-2 text-sm font-medium text-slate-700">
-                {t("payroll.empty.payslips")}
+                {normalizedQuery
+                  ? `Không tìm thấy phiếu lương khớp với "${query.trim()}"`
+                  : t("payroll.empty.payslips")}
               </p>
               <p className="mt-1 text-sm text-slate-500">
-                {managesPayroll
-                  ? t("payroll.empty.payslipsOwner")
-                  : t("payroll.empty.payslipsEmployee")}
+                {normalizedQuery
+                  ? "Thử xóa bộ lọc hoặc nhập tên nhân viên khác."
+                  : managesPayroll
+                    ? t("payroll.empty.payslipsOwner")
+                    : t("payroll.empty.payslipsEmployee")}
               </p>
             </div>
           ) : (
@@ -1226,7 +1351,7 @@ export default function PayrollPage() {
                     <th className="whitespace-nowrap px-4 py-3 text-right font-medium">
                       {t("payroll.table.deduction")}
                     </th>
-                    <th className="whitespace-nowrap px-4 py-3 text-right font-medium">
+                    <th className="whitespace-nowrap bg-surface-accent px-4 py-3 text-right font-semibold text-primary">
                       {t("payroll.table.net")}
                     </th>
                     <th className="whitespace-nowrap px-4 py-3 font-medium">
@@ -1238,8 +1363,22 @@ export default function PayrollPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(data?.payslips ?? []).map((slip) => (
-                    <tr key={slip.id} className="hover:bg-surface-muted/60">
+                  {filteredPayslips.map((slip) => {
+                    const hasOpenDispute =
+                      Boolean(slip.disputed_at) && !slip.dispute_resolved_at;
+                    const rowAccent = hasOpenDispute
+                      ? "border-l-4 border-l-rose-500 bg-rose-50/40"
+                      : slip.status === "PUBLISHED"
+                        ? "border-l-4 border-l-emerald-500 even:bg-surface-muted/60"
+                        : slip.status === "DRAFT"
+                          ? "border-l-4 border-l-amber-400 even:bg-surface-muted/60"
+                          : "border-l-4 border-l-slate-300 opacity-65 even:bg-surface-muted/60";
+
+                    return (
+                    <tr
+                      key={slip.id}
+                      className={`transition-colors hover:bg-surface-accent/60 ${rowAccent}`}
+                    >
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">
                           {employeeName(slip.employee_id)}
@@ -1280,7 +1419,7 @@ export default function PayrollPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-right text-slate-700">
                         {formatCurrency(slip.deduction_amount, locale)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold text-slate-900">
+                      <td className="whitespace-nowrap bg-surface-accent/60 px-4 py-3 text-right font-bold text-primary">
                         {formatCurrency(slip.net_amount, locale)}
                       </td>
                       <td className="px-4 py-3">
@@ -1303,17 +1442,95 @@ export default function PayrollPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openDetail(slip.id)}
-                          className="min-h-10 whitespace-nowrap rounded-lg border border-slate-200/80 px-3 text-xs font-medium text-slate-600 hover:bg-surface-muted"
-                        >
-                          {t("payroll.table.detail")}
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleExportPdf(slip.id)}
+                            disabled={printingId !== null}
+                            title="Xuất phiếu lương PDF (A4)"
+                            className="inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-lg border border-blue-200 bg-surface-accent px-2.5 text-xs font-medium text-primary transition-colors hover:bg-surface-accent-strong disabled:opacity-60"
+                          >
+                            {printingId === slip.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <FileDown className="h-3.5 w-3.5" />
+                            )}
+                            PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDetail(slip.id)}
+                            className="min-h-10 whitespace-nowrap rounded-lg border border-slate-200/80 px-3 text-xs font-medium text-slate-600 hover:bg-surface-muted"
+                          >
+                            {t("payroll.table.detail")}
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
+                <tfoot className="border-t border-slate-200/80 bg-surface-muted font-semibold text-slate-900">
+                  <tr>
+                    <td colSpan={2} className="px-4 py-3 text-xs uppercase tracking-wide text-slate-500">
+                      Tổng cộng ({filteredPayslips.length} phiếu)
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {t("payroll.hoursValue", {
+                        hours: formatNumber(
+                          hoursValue(
+                            filteredPayslips.reduce(
+                              (sum, s) => sum + s.regular_minutes,
+                              0,
+                            ),
+                          ),
+                          locale,
+                        ),
+                      })}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {t("payroll.hoursValue", {
+                        hours: formatNumber(
+                          hoursValue(
+                            filteredPayslips.reduce(
+                              (sum, s) => sum + s.overtime_minutes,
+                              0,
+                            ),
+                          ),
+                          locale,
+                        ),
+                      })}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {formatCurrency(
+                        filteredPayslips.reduce((sum, s) => sum + s.work_amount, 0),
+                        locale,
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {formatCurrency(
+                        filteredPayslips.reduce((sum, s) => sum + s.gross_amount, 0),
+                        locale,
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+                      {formatCurrency(
+                        filteredPayslips.reduce(
+                          (sum, s) => sum + s.deduction_amount,
+                          0,
+                        ),
+                        locale,
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap bg-surface-accent px-4 py-3 text-right text-sm font-bold text-primary">
+                      {formatCurrency(
+                        filteredPayslips.reduce((sum, s) => sum + s.net_amount, 0),
+                        locale,
+                      )}
+                    </td>
+                    <td colSpan={2} className="px-4 py-3" />
+                  </tr>
+                </tfoot>
               </table>
             </div>
           )}
@@ -1329,6 +1546,30 @@ export default function PayrollPage() {
             <p className="mt-1 text-xs text-slate-500">
               {t("payroll.rates.subtitle")}
             </p>
+          </div>
+
+          <div className="border-b border-slate-200/80 px-4 py-3">
+            <div className="relative max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                spellCheck={false}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Tìm theo tên nhân viên"
+                className="w-full rounded-xl border border-slate-200/80 bg-app py-2 pl-9 pr-8 text-sm text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-blue-500/15"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {missingRates.length > 0 && (
@@ -1353,9 +1594,11 @@ export default function PayrollPage() {
               <Loader2 className="h-4 w-4 animate-spin" />
               {t("payroll.loading")}
             </div>
-          ) : rateRows.length === 0 ? (
+          ) : filteredRateRows.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-slate-500">
-              {t("payroll.rates.empty")}
+              {normalizedQuery
+                ? `Không tìm thấy nhân viên khớp với "${query.trim()}"`
+                : t("payroll.rates.empty")}
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -1383,7 +1626,7 @@ export default function PayrollPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {rateRows.map(({ member, rate }) => (
+                  {filteredRateRows.map(({ member, rate }) => (
                     <tr key={member.id} className="hover:bg-surface-muted/60">
                       <td className="px-4 py-3">
                         <p className="font-medium text-slate-900">
@@ -1890,14 +2133,33 @@ export default function PayrollPage() {
                   })}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={closeDetail}
-                aria-label={t("payroll.detail.close")}
-                className="rounded-lg p-2 text-slate-500 hover:bg-surface-muted"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {detailPayslip && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleExportPdf(detailPayslip.id, detail)
+                    }
+                    disabled={printingId !== null}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-surface-accent px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-surface-accent-strong disabled:opacity-60"
+                  >
+                    {printingId === detailPayslip.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileDown className="h-3.5 w-3.5" />
+                    )}
+                    Xuất PDF
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeDetail}
+                  aria-label={t("payroll.detail.close")}
+                  className="rounded-lg p-2 text-slate-500 hover:bg-surface-muted"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </header>
 
             <div className="flex-1 overflow-y-auto px-4 py-4">

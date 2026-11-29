@@ -54,8 +54,8 @@ const sections: LegalSection[] = [
       <>
         <P>
           Humora cung cấp các chức năng chấm công bằng nhận diện khuôn mặt và định vị GPS/WiFi, xếp và duyệt ca làm
-          việc, tính lương và trợ lý AI. Phạm vi chức năng phụ thuộc vào gói Khách hàng đăng ký (Cơ bản, Nâng cao hoặc
-          Cao cấp); web quản trị có trong gói Nâng cao và Cao cấp.
+          việc, tính lương và trợ lý AI trên ứng dụng di động và web quản trị. Các gói 1 tháng, 3 tháng và 1 năm
+          có cùng phạm vi chức năng, chỉ khác nhau về thời hạn đăng ký và cách thanh toán.
         </P>
         <P>
           Chúng tôi có thể cải tiến, bổ sung hoặc điều chỉnh tính năng để nâng cao chất lượng dịch vụ. Nếu thay đổi làm
@@ -66,16 +66,17 @@ const sections: LegalSection[] = [
   },
   {
     id: "dung-thu",
-    title: "Dùng thử miễn phí",
+    title: "Dùng thử phần mềm",
     content: (
       <>
         <P>
-          Khách hàng mới có thể dùng thử miễn phí 14 ngày mà không cần cung cấp thẻ tín dụng. Hết thời gian dùng thử,
-          Khách hàng cần chọn gói và hoàn tất thủ tục để tiếp tục sử dụng.
+          Khách hàng có thể dùng thử phần mềm miễn phí mà không cần cung cấp thẻ tín dụng. Phiên dùng thử sử dụng không
+          gian mẫu riêng biệt với các chức năng cơ bản (xếp lịch làm, nhận chấm công và tính lương); các chức năng nâng
+          cao sẽ được mở khóa khi Khách hàng chọn gói và hoàn tất đăng ký.
         </P>
         <P>
-          Nếu không tiếp tục, tài khoản sẽ được tạm ngưng. Dữ liệu được giữ trong một thời gian hợp lý để Khách hàng
-          có thể xuất hoặc kích hoạt lại, sau đó có thể bị xoá theo mục “Chấm dứt và xử lý dữ liệu”.
+          Dữ liệu chỉnh sửa hoặc thao tác trong phiên dùng thử chỉ phục vụ mục đích trải nghiệm, không được lưu lại sau
+          khi thoát trang và sẽ tự động khôi phục về trạng thái mẫu ban đầu cho các phiên tiếp theo.
         </P>
       </>
     ),
@@ -146,8 +147,8 @@ const sections: LegalSection[] = [
     content: (
       <>
         <P>
-          Phí được tính theo số nhân viên nhân với mức giá mỗi người mỗi tháng của bậc quy mô và gói Khách hàng chọn,
-          với mức phí tối thiểu là 400.000 đồng mỗi tháng cho mỗi công ty. Chi tiết xem tại mục{" "}
+          Phí được tính theo số nhân viên nhân với đơn giá của bậc quy mô và thời hạn gói Khách hàng chọn (1 tháng,
+          3 tháng hoặc 1 năm), với mức phí tối thiểu là 400.000 đồng cho mỗi kỳ thanh toán. Chi tiết xem tại mục{" "}
           <Link href="/#pricing" className="font-semibold text-blue-600 underline-offset-2 hover:underline">
             Bảng giá
           </Link>

@@ -2,6 +2,7 @@ import Header from "@/components/Header";
 import LocaleProvider from "@/components/LocaleProvider";
 import ProfileProvider from "@/components/ProfileProvider";
 import Sidebar from "@/components/Sidebar";
+import TrialModeProvider, { TrialBanner } from "@/components/TrialModeProvider";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from "@/lib/i18n/locales";
 import { SIDEBAR_COOKIE, isSidebarCollapsed } from "@/lib/sidebarPreference";
 import type { Metadata } from "next";
@@ -83,13 +84,16 @@ export default async function RootLayout({
       >
         <ProfileProvider>
           <LocaleProvider initialLocale={locale}>
-            <Sidebar initialCollapsed={sidebarCollapsed} />
-            <div className="flex min-w-0 flex-1 flex-col md:overflow-hidden">
-              <Header />
-              <main className="min-h-0 flex-1 bg-app p-4 md:overflow-y-auto md:p-6">
-                <div className="mx-auto w-full max-w-[1440px]">{children}</div>
-              </main>
-            </div>
+            <TrialModeProvider>
+              <Sidebar initialCollapsed={sidebarCollapsed} />
+              <div className="flex min-w-0 flex-1 flex-col md:overflow-hidden">
+                <Header />
+                <TrialBanner />
+                <main className="min-h-0 flex-1 bg-app p-4 md:overflow-y-auto md:p-6">
+                  <div className="mx-auto w-full max-w-[1440px]">{children}</div>
+                </main>
+              </div>
+            </TrialModeProvider>
           </LocaleProvider>
         </ProfileProvider>
       </body>

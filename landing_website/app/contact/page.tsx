@@ -5,7 +5,7 @@ import ContactSection from "@/components/contact/ContactSection";
 export const metadata: Metadata = {
   title: "Liên hệ – Humora",
   description:
-    "Đặt lịch demo, dùng thử miễn phí hoặc nhận báo giá Humora cho doanh nghiệp của bạn.",
+    "Đặt lịch demo, dùng thử phần mềm hoặc nhận báo giá Humora cho doanh nghiệp của bạn.",
 };
 
 /* ContactSection đọc ?intent=&plan=&employees= bằng useSearchParams

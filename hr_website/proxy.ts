@@ -8,6 +8,11 @@ import {
   sessionScopeOf,
 } from "@/lib/infrastructure/sessionScope";
 import { isPublicPath } from "@/lib/publicPaths";
+import {
+  TRIAL_DEFAULT_PATH,
+  isTrialAllowedPath,
+  isTrialUser,
+} from "@/lib/trial";
 
 /** Screens that belong to onboarding: reachable while the account has no organization yet. */
 const ONBOARDING_PATH = "/onboarding";
@@ -203,6 +208,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(recovery, request.url));
   }
 
+  // `/trial` luôn được mở kể cả khi đã có phiên trước đó, để người dùng thử quay lại luôn được reset dữ liệu mẫu.
+  if (pathname === "/trial") {
+    return response;
+  }
+
   if (!user && !isPublicPath(pathname)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", `${pathname}${search}`);
@@ -210,7 +220,16 @@ export async function proxy(request: NextRequest) {
   }
 
   if (user && isPublicPath(pathname)) {
-    return NextResponse.redirect(new URL("/", request.url));
+    const target = isTrialUser(user.id, user.email) ? TRIAL_DEFAULT_PATH : "/";
+    return NextResponse.redirect(new URL(target, request.url));
+  }
+
+  if (user && isTrialUser(user.id, user.email)) {
+    if (!isTrialAllowedPath(pathname)) {
+      return NextResponse.redirect(new URL(TRIAL_DEFAULT_PATH, request.url));
+    }
+
+    return response;
   }
 
   if (user) {

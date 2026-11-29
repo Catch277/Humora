@@ -13,12 +13,16 @@ export type SessionProfile = {
   role: string;
   /** The branch the account belongs to (SCRUM-63); `null` means "chưa gán chi nhánh". */
   branch_id: string | null;
+  /** True khi đang đăng nhập bằng tài khoản dùng thử mặc định. */
+  is_trial?: boolean;
 };
 
 type ProfileContextValue = {
   profile: SessionProfile | null;
   /** True while the profile is unknown — public screens and a failed fetch both answer `false`. */
   loading: boolean;
+  /** True khi đang ở chế độ dùng thử (chỉ mở 3 tính năng cơ bản). */
+  isTrial: boolean;
   /**
    * `can(role, capability)` for the signed-in account (SCRUM-59). Loading answers `false`, so a
    * role-dependent control is never rendered for a role we have not confirmed yet.
@@ -29,6 +33,7 @@ type ProfileContextValue = {
 const ProfileContext = createContext<ProfileContextValue>({
   profile: null,
   loading: true,
+  isTrial: false,
   can: () => false,
 });
 
@@ -94,6 +99,7 @@ export default function ProfileProvider({
     () => ({
       profile,
       loading,
+      isTrial: profile?.is_trial === true,
       can: (capability) => canRole(profile?.role, capability),
     }),
     [profile, loading],

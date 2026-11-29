@@ -38,6 +38,7 @@ import { employmentTypeLabel } from "@/lib/i18n/labels";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { daysUntilDate } from "@/lib/usecases/employmentTimeline";
 import { businessMonth } from "@/lib/usecases/payrollPeriod";
+import { useUrlSearchQuery } from "@/lib/useUrlSearchQuery";
 
 /** The status pill of the final-salary cell; the labels are the payroll screen's own dictionary keys. */
 const PAYSLIP_STATUS_KEYS = {
@@ -204,6 +205,8 @@ export default function StaffPage() {
   const [savingId, setSavingId] = useState("");
   const [query, setQuery] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
+
+  useUrlSearchQuery(setQuery);
 
   useEffect(() => {
     let cancelled = false;

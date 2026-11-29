@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const ASSURANCES = ["Không cần thẻ tín dụng", "Huỷ bất cứ lúc nào"];
+const ASSURANCES = ["Không cần thẻ tín dụng", "Trải nghiệm ngay trên trình duyệt"];
 
 export default function FinalCta() {
   return (
@@ -14,7 +14,7 @@ export default function FinalCta() {
           Sẵn sàng lấy lại thời gian mỗi cuối tháng?
         </h2>
         <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-blue-100">
-          Thiết lập trong 15 phút. Nhân viên làm quen trong ngày đầu tiên.
+          Trải nghiệm ngay trên dữ liệu mẫu chỉ với vài giây. Không cần cài đặt.
         </p>
 
         <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -22,7 +22,7 @@ export default function FinalCta() {
             href="/contact?intent=trial"
             className="inline-flex w-full items-center justify-center rounded-xl bg-white px-7 py-3.5 text-base font-semibold text-brand-deep shadow-[0_12px_28px_-10px_rgba(0,0,0,0.5)] transition duration-200 hover:-translate-y-0.5 hover:bg-brand-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto"
           >
-            Bắt đầu dùng thử miễn phí
+            Dùng thử phần mềm
           </Link>
           <Link
             href="/contact?intent=demo"
