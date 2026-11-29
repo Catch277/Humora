@@ -293,14 +293,25 @@ async function createAccount(
     );
   }
 
-  // The account chooses its own password before the app opens, so the flag is set here.
+  // SCRUM-106: the account joins the organization **now**, not when somebody remembers to redeem the join code.
+  // `users_select_authenticated` scopes the directory to `organization_id = current_organization_id()`, so an
+  // account left unattached is invisible to `/staff`, to the schedule picker and to branch assignment — while it
+  // still works on the phone for its own rows, which is exactly the "it exists in the app but not on the web"
+  // report. The role travels with it for the same reason (a provisioned MANAGER would otherwise be an EMPLOYEE).
+  //
+  // The account also chooses its own password before the app opens, so `must_change_password` is set here.
   const { error: flagError } = await admin
     .from("users")
-    .update({ must_change_password: true })
+    .update({
+      must_change_password: true,
+      organization_id: caller.organizationId,
+      role,
+      is_active: true,
+    })
     .eq("id", userId);
 
   if (flagError) {
-    return json({ error: `Không thể đặt cờ đổi mật khẩu: ${flagError.message}` }, 500);
+    return json({ error: `Không thể hoàn tất hồ sơ tài khoản: ${flagError.message}` }, 500);
   }
 
   if (existing) {
@@ -311,6 +322,10 @@ async function createAccount(
         role,
         source: "provisioned",
         invited_by: caller.callerId,
+        // SCRUM-106: the owner has already decided, so the register row is claimed by the account itself — the
+        // same state `attach_staff_account` and `join_organization` leave behind.
+        claimed_by: userId,
+        claimed_at: new Date().toISOString(),
       })
       .eq("id", existing.id);
 
@@ -325,6 +340,8 @@ async function createAccount(
       role,
       source: "provisioned",
       invited_by: caller.callerId,
+      claimed_by: userId,
+      claimed_at: new Date().toISOString(),
     });
 
     if (insertError) {

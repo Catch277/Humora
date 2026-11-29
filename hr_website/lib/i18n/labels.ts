@@ -1,5 +1,6 @@
 import type { AttendanceStatus } from "@/lib/domain/entities/Attendance";
 import type { EmployeeStatusValue } from "@/lib/domain/entities/EmployeeStatus";
+import type { EmploymentType } from "@/lib/domain/entities/EmployeeProfile";
 import type { RequestType } from "@/lib/domain/entities/RequestEntity";
 import type { ShiftAssignmentStatus } from "@/lib/domain/entities/Shift";
 import type { AttendanceExceptionKind } from "@/lib/usecases/attendanceExceptions";
@@ -200,6 +201,22 @@ export const LEAD_STATUS_KEYS: Record<LeadStatus, MessageKey> = {
   REJECTED: "leadStatus.REJECTED",
 };
 
+/**
+ * SCRUM-107: `customer_leads.source` — where a request came from, and what the visitor asked for.
+ *
+ * A landing submit stores the intent there (`LANDING_DEMO` = muốn xem demo, `LANDING_TRIAL` = dùng thử,
+ * `LANDING_QUOTE` = cần báo giá, `LANDING_OTHER` = câu hỏi), because the queue is answered differently for
+ * each. The column deliberately carries no CHECK (SCRUM-103's lesson), so this map is a `Record<string, …>`
+ * and an unknown value renders itself — a script one release ahead never blanks a cell.
+ */
+export const LEAD_SOURCE_KEYS: Record<string, MessageKey> = {
+  LANDING: "leadSource.LANDING",
+  LANDING_DEMO: "leadSource.LANDING_DEMO",
+  LANDING_TRIAL: "leadSource.LANDING_TRIAL",
+  LANDING_QUOTE: "leadSource.LANDING_QUOTE",
+  LANDING_OTHER: "leadSource.LANDING_OTHER",
+};
+
 export const CONTRACT_STATUS_KEYS: Record<
   ContractEffectiveStatus,
   MessageKey
@@ -290,6 +307,14 @@ export function leadStatusLabel(
   return labelOf(LEAD_STATUS_KEYS, status, t);
 }
 
+/** See `LEAD_SOURCE_KEYS`: the argument is the stored value, which is also what the API returns. */
+export function leadSourceLabel(
+  source: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(LEAD_SOURCE_KEYS, source, t);
+}
+
 export function contractStatusLabel(
   status: ContractEffectiveStatus,
   t: Translate = translateVi,
@@ -365,4 +390,24 @@ export function reminderChannelLabel(
   t: Translate = translateVi,
 ): string {
   return labelOf(REMINDER_CHANNEL_KEYS, channel, t);
+}
+
+/**
+ * SCRUM-105: `employee_profiles.employment_type` — `PROBATION` (thử việc) / `OFFICIAL` (chính thức).
+ *
+ * The map is typed `Record<EmploymentType, MessageKey>` so a type added to the entity without a label fails
+ * `npx tsc --noEmit`, while the function takes a plain `string` because the parameter is a **column value**:
+ * the table deliberately has no CHECK constraint (the SCRUM-103 lesson), so a value this vocabulary does not
+ * know must render itself rather than blank the cell.
+ */
+export const EMPLOYMENT_TYPE_KEYS: Record<EmploymentType, MessageKey> = {
+  PROBATION: "employmentType.PROBATION",
+  OFFICIAL: "employmentType.OFFICIAL",
+};
+
+export function employmentTypeLabel(
+  value: string,
+  t: Translate = translateVi,
+): string {
+  return labelOf(EMPLOYMENT_TYPE_KEYS, value, t);
 }

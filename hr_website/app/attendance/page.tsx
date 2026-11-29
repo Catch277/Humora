@@ -93,6 +93,8 @@ type CorrectionForm = {
  */
 type PhotoTarget = {
   id: string;
+  /** SCRUM-105: the employee whose record holds the reusable face photo this timesheet row is compared with. */
+  employeeId: string;
   label: string;
   hasCheckIn: boolean;
   hasCheckOut: boolean;
@@ -291,6 +293,12 @@ export default function AttendancePage() {
   });
   const [photoLoading, setPhotoLoading] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  /**
+   * SCRUM-105: the signed URL of the employee's **record** photo — the one reusable face, compared by eye with
+   * the check-in photo. `null` when the record has no photo (the normal state of a new account), which the third
+   * pane renders as "Chưa có ảnh" exactly like a missing check-in photo.
+   */
+  const [photoReference, setPhotoReference] = useState<string | null>(null);
 
   /** SCRUM-97: the anomaly dialog — which record, its derived kinds, and the note being typed. */
   const [exceptionTarget, setExceptionTarget] = useState<ExceptionTarget | null>(
@@ -439,30 +447,52 @@ export default function AttendancePage() {
       kinds.push("out");
     }
 
-    Promise.all(
-      kinds.map(async (kind) => {
-        const response = await fetch(
-          `/api/attendance/${photoTarget.id}/photo?kind=${kind}`,
-          { cache: "no-store" },
-        );
-
-        // A 404 is the normal "no photo / retention removed it" answer, not a failure: the pane renders
-        // "Chưa có ảnh" from the null instead of an error.
+    // SCRUM-105: the record photo is a separate endpoint, and its `404` means "no photo yet" — the pane says so
+    // instead of showing an error, exactly like a missing check-in photo.
+    const referenceRequest = fetch(
+      `/api/employee-profiles/${photoTarget.employeeId}/face-photo`,
+      { cache: "no-store" },
+    )
+      .then(async (response) => {
         if (!response.ok) {
-          return [kind, null] as const;
+          return null;
         }
 
         const data = (await response.json().catch(() => null)) as {
           url?: string;
         } | null;
 
-        return [
-          kind,
-          typeof data?.url === "string" ? data.url : null,
-        ] as const;
-      }),
-    )
-      .then((entries) => {
+        return typeof data?.url === "string" ? data.url : null;
+      })
+      .catch(() => null);
+
+    Promise.all([
+      Promise.all(
+        kinds.map(async (kind) => {
+          const response = await fetch(
+            `/api/attendance/${photoTarget.id}/photo?kind=${kind}`,
+            { cache: "no-store" },
+          );
+
+          // A 404 is the normal "no photo / retention removed it" answer, not a failure: the pane renders
+          // "Chưa có ảnh" from the null instead of an error.
+          if (!response.ok) {
+            return [kind, null] as const;
+          }
+
+          const data = (await response.json().catch(() => null)) as {
+            url?: string;
+          } | null;
+
+          return [
+            kind,
+            typeof data?.url === "string" ? data.url : null,
+          ] as const;
+        }),
+      ),
+      referenceRequest,
+    ])
+      .then(([entries, reference]) => {
         if (cancelled) {
           return;
         }
@@ -474,6 +504,7 @@ export default function AttendancePage() {
         });
 
         setPhotoLinks(links);
+        setPhotoReference(reference);
         setPhotoLoading(false);
       })
       .catch(() => {
@@ -627,6 +658,7 @@ export default function AttendancePage() {
   function openPhotos(record: Attendance) {
     setPhotoTarget({
       id: record.id,
+      employeeId: record.employee_id,
       label:
         record.employee?.full_name ??
         t("common.unknownEmployee", {
@@ -636,6 +668,7 @@ export default function AttendancePage() {
       hasCheckOut: Boolean(record.check_out_photo_url),
     });
     setPhotoLinks({ in: null, out: null });
+    setPhotoReference(null);
     setPhotoError("");
     setPhotoLoading(true);
   }
@@ -643,6 +676,7 @@ export default function AttendancePage() {
   function closePhotos() {
     setPhotoTarget(null);
     setPhotoLinks({ in: null, out: null });
+    setPhotoReference(null);
     setPhotoLoading(false);
     setPhotoError("");
   }
@@ -1915,6 +1949,43 @@ export default function AttendancePage() {
                   </figure>
                 );
               })}
+
+              {/* SCRUM-105: the one reusable record photo, so a manager compares the face with the check-in
+                  photo instead of guessing whether the person is the account holder. */}
+              <figure className="rounded-xl border border-slate-200/80 bg-app p-3">
+                <figcaption className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  {t("attendance.photoReference")}
+                </figcaption>
+
+                {photoReference ? (
+                  <>
+                    <Image
+                      src={photoReference}
+                      alt={t("attendance.photoReference")}
+                      width={480}
+                      height={480}
+                      unoptimized
+                      className="mt-3 h-40 w-full rounded-lg border border-slate-200 bg-surface-muted object-contain sm:h-56"
+                    />
+                    <a
+                      href={photoReference}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 inline-block text-[11px] font-semibold text-primary hover:underline"
+                    >
+                      {t("attendance.photoOpenFull")}
+                    </a>
+                  </>
+                ) : (
+                  <div className="mt-3 flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-surface text-xs text-slate-400 sm:h-56">
+                    {t("attendance.photoNone")}
+                  </div>
+                )}
+
+                <p className="mt-2 text-[10px] text-slate-400">
+                  {t("attendance.photoReferenceHint")}
+                </p>
+              </figure>
             </div>
 
             <p className="mt-4 text-[10px] text-slate-400">

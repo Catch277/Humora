@@ -1,8 +1,11 @@
+import type { InviteRole } from "@/lib/domain/entities/OrganizationInvite";
 import type {
   StaffMember,
   UpdateStaffInput,
 } from "@/lib/domain/entities/StaffMember";
 import type { User } from "@/lib/domain/entities/User";
+import { StaffAccountNotFoundError } from "@/lib/domain/errors/StaffAccountNotFoundError";
+import { StaffAttachForbiddenError } from "@/lib/domain/errors/StaffAttachForbiddenError";
 import { StaffNotFoundError } from "@/lib/domain/errors/StaffNotFoundError";
 import type { IUserRepository } from "@/lib/domain/repositories/IUserRepository";
 import { createSupabaseServerClient } from "@/lib/infrastructure/supabaseClient";
@@ -103,5 +106,51 @@ export class SupabaseUserRepository implements IUserRepository {
     if (error) {
       throw new Error(`Unable to complete the password change: ${error.message}`);
     }
+  }
+
+  /**
+   * SCRUM-106: `attach_staff_account(email, role)` — the database decides, because the row it updates is one this
+   * session cannot even read. The function raises machine-identifiable errors instead of answering "no row":
+   *
+   *   `P0002` — no login with that email (`404`);
+   *   `42501` — the caller is not the owner, or the account belongs to another organization (`403`).
+   */
+  async attachByEmail(
+    email: string,
+    role: InviteRole,
+  ): Promise<{ userId: string; fullName: string }> {
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase.rpc("attach_staff_account", {
+      p_email: email,
+      p_role: role,
+    });
+
+    if (error) {
+      if (error.code === "P0002") {
+        throw new StaffAccountNotFoundError();
+      }
+
+      if (error.code === "42501") {
+        throw new StaffAttachForbiddenError();
+      }
+
+      // `PGRST202` is the function missing altogether — `SCRUM-106_attach_staff_accounts.sql` was not applied.
+      throw new Error(`Unable to attach the staff account: ${error.message}`);
+    }
+
+    // `returns table (user_id uuid, full_name text)` arrives as an array of rows.
+    const rows = (data ?? []) as unknown as {
+      user_id: string;
+      full_name: string | null;
+    }[];
+
+    if (rows.length === 0) {
+      throw new StaffAccountNotFoundError();
+    }
+
+    return {
+      userId: rows[0].user_id,
+      fullName: rows[0].full_name ?? email.split("@")[0],
+    };
   }
 }

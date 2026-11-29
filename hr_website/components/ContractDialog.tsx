@@ -24,6 +24,10 @@ import {
   estimateMonthlyFee,
   suggestUnitPrice,
 } from "@/lib/domain/contractPlans";
+import {
+  CONTRACT_TERM_PRESETS,
+  contractTermMonths,
+} from "@/lib/usecases/contractTerm";
 
 export type ContractDialogMode = "create" | "edit" | "renew";
 export type ContractSavedEvent = "created" | "updated" | "renewed";
@@ -201,6 +205,10 @@ export default function ContractDialog({
       : Number.isFinite(headcount) && headcount > 0
         ? estimateMonthlyFee(headcount, form.planCode)
         : null;
+  // The term the chosen dates describe. Read-only derivation: the preset buttons below write an end date, and this
+  // is what tells the reader which of them is active (SCRUM-105). Named `termMonths` so it cannot be confused with
+  // the request payload's own `term` object inside `submit()`.
+  const termMonths = contractTermMonths(form.startDate, form.endDate);
 
   async function submit() {
     const target =
@@ -399,6 +407,41 @@ export default function ContractDialog({
               });
             }}
           />
+        </Field>
+
+        <Field label={t("customers.form.term")}>
+          <div className="flex flex-wrap gap-1.5">
+            {CONTRACT_TERM_PRESETS.map((months) => {
+              const active = termMonths === months;
+
+              return (
+                <button
+                  key={months}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    // The term is a shorthand for the end date, never a second stored field: pressing a preset
+                    // rewrites `endDate`, and the date input below is how a bespoke term is entered.
+                    if (form.startDate) {
+                      update({ endDate: addMonths(form.startDate, months) });
+                    }
+                  }}
+                  className={`min-h-10 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? "border-primary bg-blue-50 text-primary"
+                      : "border-slate-200 text-slate-600 hover:bg-surface-muted"
+                  }`}
+                >
+                  {t("customers.form.termMonths", { months })}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[10px] text-slate-400">
+            {termMonths > 0
+              ? t("customers.form.termMonths", { months: termMonths })
+              : t("customers.form.termCustom")}
+          </span>
         </Field>
 
         <Field label={t("customers.form.endDate")}>

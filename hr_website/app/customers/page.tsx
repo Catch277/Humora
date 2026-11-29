@@ -8,6 +8,7 @@ import {
   Loader2,
   Mail,
   Pencil,
+  Phone,
   Plus,
   RefreshCw,
   Repeat2,
@@ -56,11 +57,14 @@ import {
   contractStatusLabel,
   customerStatusLabel,
   emailDirectionLabel,
+  leadSourceLabel,
   leadStatusLabel,
 } from "@/lib/i18n/labels";
 import { errorMessageFor, type ServerErrorBody } from "@/lib/i18n/serverMessages";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { businessToday } from "@/lib/usecases/businessDay";
+import { contractTermMonths } from "@/lib/usecases/contractTerm";
+import { daysUntilDate } from "@/lib/usecases/employmentTimeline";
 import { gmailSearchUrl } from "@/lib/usecases/gmailLinks";
 
 type DialogState =
@@ -438,11 +442,21 @@ export default function CustomersPage() {
     }
   }
 
+  /**
+   * SCRUM-107: how many requests nobody has picked up yet — the badge is what makes a landing submit
+   * visible without opening the tab. Counted only while the list is unfiltered: a filtered view would
+   * promise a total it is not showing.
+   */
+  const newLeadCount =
+    leadStatusFilter === ""
+      ? data.leads.filter((lead) => lead.status === "NEW").length
+      : 0;
+
   const tabs = [
-    { id: "customers" as const, label: t("customers.tab.customers") },
-    { id: "contracts" as const, label: t("customers.tab.contracts") },
-    { id: "emails" as const, label: t("customers.tab.emails") },
-    { id: "leads" as const, label: t("customers.tab.leads") },
+    { id: "customers" as const, label: t("customers.tab.customers"), count: 0 },
+    { id: "contracts" as const, label: t("customers.tab.contracts"), count: 0 },
+    { id: "emails" as const, label: t("customers.tab.emails"), count: 0 },
+    { id: "leads" as const, label: t("customers.tab.leads"), count: newLeadCount },
   ];
 
   return (
@@ -561,6 +575,11 @@ export default function CustomersPage() {
               type="button"
               onClick={() => setTab(entry.id)}
               aria-pressed={tab === entry.id}
+              aria-label={
+                entry.count > 0
+                  ? `${entry.label} — ${t("customers.tab.leadsNew", { count: entry.count })}`
+                  : undefined
+              }
               className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                 tab === entry.id
                   ? "bg-primary text-white shadow-sm"
@@ -568,6 +587,16 @@ export default function CustomersPage() {
               }`}
             >
               {entry.label}
+              {entry.count > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                    tab === entry.id ? "bg-white/25 text-white" : "bg-rose-100 text-rose-700"
+                  }`}
+                >
+                  {entry.count}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -616,6 +645,14 @@ export default function CustomersPage() {
               <tbody>
                 {data.customers.map((customer) => {
                   const current = currentContractOf(customer.id);
+                  // SCRUM-105: the term and the days left are derived from the current contract's dates — the
+                  // same pair the contract table shows, so the two tabs cannot disagree.
+                  const termMonths = current
+                    ? contractTermMonths(current.start_date, current.end_date)
+                    : 0;
+                  const remainingDays = current
+                    ? daysUntilDate(current.end_date)
+                    : null;
 
                   return (
                     <tr
@@ -653,6 +690,23 @@ export default function CustomersPage() {
                             <p className="text-[11px] text-slate-500">
                               {current.employee_count} ·{" "}
                               {formatCurrency(current.monthly_fee, locale)}
+                            </p>
+                            <p className="whitespace-nowrap text-[11px] text-slate-500">
+                              {termMonths > 0
+                                ? t("customers.plan.term", { months: termMonths })
+                                : "—"}
+                              {remainingDays !== null && (
+                                <>
+                                  {" · "}
+                                  {remainingDays >= 0
+                                    ? t("customers.plan.remaining", {
+                                        days: remainingDays,
+                                      })
+                                    : t("customers.plan.expired", {
+                                        days: Math.abs(remainingDays),
+                                      })}
+                                </>
+                              )}
                             </p>
                           </>
                         ) : (
@@ -1181,7 +1235,7 @@ export default function CustomersPage() {
                       </td>
                       <td className={TABLE_CELL}>
                         <p className="text-xs font-semibold text-slate-900">
-                          {lead.company_name}
+                          {lead.company_name.trim() || "—"}
                         </p>
                         <p className="text-[11px] text-slate-500">
                           {lead.contact_name ?? "—"}
@@ -1192,6 +1246,27 @@ export default function CustomersPage() {
                         >
                           {lead.contact_email}
                         </a>
+                        {/* SCRUM-107: a lead filed through the landing form carries a phone number, and
+                            calling back is the whole point of the queue. */}
+                        {lead.contact_phone && (
+                          <a
+                            href={`tel:${lead.contact_phone.replace(/[^\d+]/g, "")}`}
+                            className="ml-2 inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-slate-600 hover:text-primary hover:underline"
+                          >
+                            <Phone size={11} aria-hidden="true" />
+                            {lead.contact_phone}
+                          </a>
+                        )}
+                        {/* The landing intent ("Đặt lịch demo" / "Dùng thử" / "Báo giá" / "Câu hỏi khác"),
+                            read from `source`. A row filed by hand keeps the generic value and shows no
+                            chip; a code this build does not know renders itself. */}
+                        {lead.source !== "LANDING" && (
+                          <p className="mt-1">
+                            <span className="inline-flex items-center whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                              {leadSourceLabel(lead.source, t)}
+                            </span>
+                          </p>
+                        )}
                       </td>
                       <td className={TABLE_CELL}>{lead.employee_count ?? "—"}</td>
                       <td className={`${TABLE_CELL} whitespace-nowrap text-xs`}>

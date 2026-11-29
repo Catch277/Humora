@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CONTACT_INFO } from "@/lib/contact";
-import { submitLead } from "@/lib/lead";
+import { leadIntentOfTopic, submitLead } from "@/lib/lead";
 import { MAX_STANDARD, PLANS, formatVnd, quote } from "@/components/pricing/data";
 
 /* ── Chủ đề liên hệ ───────────────────────────────────────── */
@@ -185,7 +185,7 @@ function ContactBody({
     setFailMessage("");
     try {
       await submitLead({
-        topic,
+        intent: leadIntentOfTopic(topic),
         name,
         email,
         phone,
@@ -193,15 +193,16 @@ function ContactBody({
         employees,
         plan,
         message: get("message"),
-        source: "landing",
+        // The honeypot travels with the request: `/api/lead` answers "đã nhận" and stores nothing when it
+        // is filled, which also covers a script that posts to the route without rendering this form.
+        website: get("website"),
       });
       setSentName(name);
       setStatus("success");
     } catch (err) {
-      const noEndpoint = err instanceof Error && err.message === "NO_ENDPOINT";
       setFailMessage(
-        noEndpoint && process.env.NODE_ENV !== "production"
-          ? "Biểu mẫu chưa được kết nối nơi nhận dữ liệu. Hãy khai báo NEXT_PUBLIC_LEAD_ENDPOINT trong .env.local."
+        err instanceof Error && err.message !== "" && !err.message.startsWith("HTTP_")
+          ? err.message
           : "Chưa gửi được yêu cầu. Vui lòng thử lại sau ít phút.",
       );
       setStatus("error");

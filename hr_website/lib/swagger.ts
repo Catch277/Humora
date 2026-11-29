@@ -54,6 +54,118 @@ export function getApiDocs() {
               },
             },
           },
+          EmployeeProfile: {
+            type: "object",
+            required: [
+              "user_id",
+              "organization_id",
+              "employment_type",
+              "face_photo_path",
+              "created_at",
+              "updated_at",
+            ],
+            properties: {
+              user_id: { type: "string", format: "uuid" },
+              organization_id: { type: "string", format: "uuid" },
+              employment_type: {
+                type: "string",
+                enum: ["PROBATION", "OFFICIAL"],
+                description:
+                  "Loại hình làm việc (SCRUM-105): PROBATION là thử việc, OFFICIAL là chính thức. Không có CHECK trong CSDL, nên một giá trị lạ vẫn hiển thị nguyên văn thay vì làm hỏng lần ghi.",
+              },
+              job_title: {
+                type: "string",
+                nullable: true,
+                description: "Chức danh / vị trí (tối đa 120 ký tự).",
+              },
+              phone: {
+                type: "string",
+                nullable: true,
+                description: "Số điện thoại liên hệ (tối đa 40 ký tự).",
+              },
+              date_of_birth: {
+                type: "string",
+                format: "date",
+                nullable: true,
+                description: "Ngày sinh (YYYY-MM-DD), không được ở tương lai.",
+              },
+              start_date: {
+                type: "string",
+                format: "date",
+                nullable: true,
+                description: "Ngày vào làm.",
+              },
+              probation_end_date: {
+                type: "string",
+                format: "date",
+                nullable: true,
+                description: "Ngày kết thúc thử việc; phải bằng hoặc sau `start_date`.",
+              },
+              contract_end_date: {
+                type: "string",
+                format: "date",
+                nullable: true,
+                description:
+                  "Ngày hết hạn hợp đồng; phải bằng hoặc sau `start_date` (và sau `probation_end_date` nếu có).",
+              },
+              face_photo_path: {
+                type: "string",
+                nullable: true,
+                description:
+                  "Đường dẫn object trong bucket private employee-face-photos, KHÔNG phải URL. Đọc ảnh qua `GET /api/employee-profiles/{userId}/face-photo`.",
+              },
+              face_photo_updated_at: {
+                type: "string",
+                format: "date-time",
+                nullable: true,
+              },
+              note: { type: "string", nullable: true },
+              created_at: { type: "string", format: "date-time" },
+              updated_at: { type: "string", format: "date-time" },
+            },
+          },
+          EmployeeProfileInput: {
+            type: "object",
+            required: ["employment_type"],
+            properties: {
+              employment_type: {
+                type: "string",
+                enum: ["PROBATION", "OFFICIAL"],
+                description: "Bắt buộc: PROBATION (thử việc) hoặc OFFICIAL (chính thức).",
+              },
+              job_title: { type: "string", nullable: true },
+              phone: { type: "string", nullable: true },
+              date_of_birth: { type: "string", format: "date", nullable: true },
+              start_date: { type: "string", format: "date", nullable: true },
+              probation_end_date: {
+                type: "string",
+                format: "date",
+                nullable: true,
+              },
+              contract_end_date: {
+                type: "string",
+                format: "date",
+                nullable: true,
+              },
+              note: { type: "string", nullable: true },
+            },
+          },
+          FacePhotoLink: {
+            type: "object",
+            required: ["url", "expires_at"],
+            properties: {
+              url: {
+                type: "string",
+                format: "uri",
+                description: "Liên kết có chữ ký, chỉ dùng được trong 60 giây.",
+              },
+              expires_at: {
+                type: "string",
+                format: "date-time",
+                description: "Thời điểm liên kết hết hiệu lực (UTC).",
+              },
+            },
+          },
           Organization: {
             type: "object",
             required: ["id", "name", "created_by", "created_at", "updated_at"],

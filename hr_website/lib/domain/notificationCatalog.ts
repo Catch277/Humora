@@ -29,6 +29,9 @@ export const NOTIFICATION_CATEGORIES = [
   // their own chip instead of hiding among "Chấm công" — the reader who mutes timesheet noise still wants
   // to hear about pay.
   "payroll",
+  // Khách hàng (SCRUM-107): a demo request filed through the landing form. It is commercial data like the
+  // CRM tabs it lands in, so it is its own group rather than a corner of "Tổ chức".
+  "customers",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -43,6 +46,7 @@ export const CATEGORY_KEYS: Readonly<Record<NotificationCategory, MessageKey>> =
   facility: "notificationCategory.facility",
   organization: "notificationCategory.organization",
   payroll: "notificationCategory.payroll",
+  customers: "notificationCategory.customers",
 };
 
 /**
@@ -62,6 +66,7 @@ export const CATEGORY_LABELS: Readonly<Record<NotificationCategory, string>> = {
   facility: translateVi(CATEGORY_KEYS.facility),
   organization: translateVi(CATEGORY_KEYS.organization),
   payroll: translateVi(CATEGORY_KEYS.payroll),
+  customers: translateVi(CATEGORY_KEYS.customers),
 };
 
 export interface NotificationTypeMeta {
@@ -90,6 +95,16 @@ export const NOTIFICATION_TYPES: Readonly<Record<string, NotificationTypeMeta>> 
   SHIFT_CHANGED: { key: "notificationType.shiftChanged", category: "schedule" },
   SHIFT_REMOVED: { key: "notificationType.shiftRemoved", category: "schedule" },
   SHIFT_LEAVE: { key: "notificationType.shiftLeave", category: "schedule" },
+  // SCRUM-104: a self-registration ("Tự đăng ký ca mở") is a question a manager has to answer — the
+  // assignment only exists once it is approved — so the bell is what turns a pending row into a task.
+  SHIFT_REGISTRATION_CREATED: {
+    key: "notificationType.shiftRegistrationCreated",
+    category: "schedule",
+  },
+  SHIFT_REGISTRATION_REJECTED: {
+    key: "notificationType.shiftRegistrationRejected",
+    category: "schedule",
+  },
 
   // ── Chấm công ────────────────────────────────────────────────────────────────────────────
   ATTENDANCE_LATE: { key: "notificationType.attendanceLate", category: "attendance" },
@@ -144,6 +159,14 @@ export const NOTIFICATION_TYPES: Readonly<Record<string, NotificationTypeMeta>> 
   // writes them lowercase, unlike the SCRUM-71/72 triggers, and a lookup is by exact value.
   payslip_published: { key: "notificationType.payslipPublished", category: "payroll" },
   payslip_disputed: { key: "notificationType.payslipDisputed", category: "payroll" },
+
+  // ── Khách hàng (SCRUM-107) ───────────────────────────────────────────────────────────────
+  // `customer_leads_notify` tells the organization's owners that the landing form filed a request — without
+  // it the queue only filled when somebody remembered to type a call in by hand.
+  DEMO_LEAD_RECEIVED: {
+    key: "notificationType.demoLeadReceived",
+    category: "customers",
+  },
 
   // Rows written before SCRUM-70 (the three codes the old screen knew). Kept so an inbox that
   // already carries one still renders a label instead of the raw code.
@@ -207,6 +230,9 @@ const ENTITY_SCREENS: Readonly<Record<string, readonly string[]>> = {
   revenue: ["/revenue"],
   request: ["/requests"],
   shift_assignment: ["/schedules"],
+  // SCRUM-104: a pending registration is a question for a manager, and `/schedules` is where the queue
+  // that answers it lives — an employee's rejection notice lands on the same screen they read the week on.
+  shift_registration: ["/schedules"],
   attendance: ["/attendance", "/check-in"],
   user: ["/staff"],
   branch: ["/branches"],
@@ -216,6 +242,8 @@ const ENTITY_SCREENS: Readonly<Record<string, readonly string[]>> = {
   // SCRUM-90: both a published payslip and a khiếu nại against one land on the payroll screen. A DRAFT has
   // no notification, so an employee never receives a link to a payslip they cannot open.
   payslip: ["/payroll"],
+  // SCRUM-107: a demo request is answered in the CRM queue, which is where the owner triages it.
+  customer_lead: ["/customers"],
 };
 
 export function notificationHref(

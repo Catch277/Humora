@@ -2,8 +2,10 @@
 
 import {
   Building2,
+  CalendarClock,
   CalendarOff,
   CalendarRange,
+  Check,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -28,8 +30,14 @@ import {
   type ShiftAssignment,
   type ShiftAssignmentStatus,
 } from "@/lib/domain/entities/Shift";
-import { formatClockTime, formatDayMonth, weekdayLong } from "@/lib/i18n/format";
+import {
+  formatClockTime,
+  formatDateTime,
+  formatDayMonth,
+  weekdayLong,
+} from "@/lib/i18n/format";
 import { shiftAssignmentStatusLabel } from "@/lib/i18n/labels";
+import type { Translate } from "@/lib/i18n/translate";
 import { normalizeForSearch } from "@/lib/searchText";
 import { shiftMinutes } from "@/lib/usecases/shiftAssignmentInput";
 import { isShiftAlreadyOver } from "@/lib/usecases/shiftWindow";
@@ -76,6 +84,25 @@ type LoadResult = {
   shifts: Shift[];
   branches: Branch[];
   error: string | null;
+};
+
+/**
+ * A row of `GET /api/shift-registrations?status=PENDING` (SCRUM-23/104): an employee asked to work a ca
+ * and nobody has decided yet.
+ *
+ * It is deliberately *not* an assignment. Approval is what inserts the `shift_assignments` row, which is
+ * why an unanswered registration cannot appear in the week table below — the approval gate lives in the
+ * database, not in a filter here — and why this queue is the only place a manager can act on it.
+ */
+type PendingRegistration = {
+  id: string;
+  employee_id: string;
+  branch_id: string;
+  work_date: string;
+  note: string | null;
+  created_at: string;
+  employee: { id: string; full_name: string } | null;
+  shift: Shift | null;
 };
 
 const STATUS_BADGES: Record<ShiftAssignmentStatus, string> = {
@@ -219,6 +246,28 @@ function withRestRows(shifts: Shift[]): ScheduleWeekRow[] {
 }
 
 /** Two-letter avatar for the schedule rows; falls back to "--" for a hidden profile. */
+/**
+ * The sentence a failed registration decision shows.
+ *
+ * SCRUM-23's vocabulary is already translated by the route (`shiftWorkflowErrorResponse`): `409` is
+ * "đăng ký đã được xử lý", a clash with the person's schedule, or a ca whose clock has already passed
+ * (SCRUM-81) — the payload names which, so it is shown verbatim. Only the two cases a payload cannot
+ * phrase (a stale queue, another branch) are written here.
+ */
+function reviewErrorMessage(status: number, message: string | undefined, t: Translate): string {
+  if (status === 403) {
+    return t("schedules.pending.error.forbidden");
+  }
+
+  if (status === 404) {
+    return t("schedules.pending.error.gone");
+  }
+
+  return message !== undefined && message.trim() !== ""
+    ? message
+    : t("schedules.pending.error.decide");
+}
+
 function initials(fullName: string | undefined): string {
   if (!fullName) {
     return "--";
@@ -245,6 +294,12 @@ export default function SchedulesPage() {
   const viewer = viewerFromRole(profile?.role, profile?.id ?? null);
   const viewerId = viewer.userId;
   const managesAllBranches = viewer.managesAllBranches;
+  /**
+   * SCRUM-104: the approval queue is a manager surface, and `schedule:manage` is exactly the capability
+   * the review route demands (`requireCapability("schedule:manage")`) — so an employee is never shown a
+   * button that could only answer `403`.
+   */
+  const canReviewQueue = can("schedule:manage");
   const [assignments, setAssignments] = useState<ShiftAssignment[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -287,6 +342,25 @@ export default function SchedulesPage() {
   const [staff, setStaff] = useState<StaffOption[]>([]);
   const [staffLoading, setStaffLoading] = useState(true);
   const [staffAllowed, setStaffAllowed] = useState(false);
+
+  /**
+   * SCRUM-104: the approval queue. A self-registered ca only becomes a `shift_assignments` row when a
+   * manager approves it, and until now nothing on this screen asked for that decision — so pending rows
+   * piled up unseen while the employee's own app showed them as "chờ duyệt".
+   *
+   * `pending` is what the API returned (the whole organization for a manager, since that is RLS's read
+   * scope — SCRUM-60); `reviewQueue` narrows it to the branches the caller may actually decide.
+   */
+  const [pending, setPending] = useState<PendingRegistration[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(true);
+  const [pendingMessage, setPendingMessage] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const [reviewingId, setReviewingId] = useState("");
+  const [rejecting, setRejecting] = useState<PendingRegistration | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
 
   // Bumping the token re-runs the effect below; keeping the fetch inside the effect (instead
   // of a callback the effect calls) avoids setting state synchronously during render.
@@ -375,6 +449,62 @@ export default function SchedulesPage() {
     };
   }, [weekStart, weekEnd, reloadToken, t]);
 
+  /**
+   * The approval queue, read apart from the week on purpose: a registration for next month is exactly
+   * the row a week-scoped read would hide, and the manager would only find it by paging forward.
+   *
+   * `start_date` today keeps it a queue of things that can still happen — a ca whose clock has already
+   * passed cannot be approved at all (`shift_assignments_block_past`, SCRUM-81) — and `status=PENDING`
+   * is a server-side filter, so the counters here describe the same rows the list shows.
+   */
+  useEffect(() => {
+    if (!canReviewQueue) {
+      return;
+    }
+
+    let cancelled = false;
+
+    fetch(`/api/shift-registrations?status=PENDING&start_date=${today}`, {
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`GET /api/shift-registrations answered ${response.status}`);
+        }
+
+        return (await response.json()) as PendingRegistration[];
+      })
+      .then((rows) => {
+        if (cancelled) {
+          return;
+        }
+
+        setPending(rows);
+      })
+      .catch(() => {
+        if (cancelled) {
+          return;
+        }
+
+        // A failed queue read must not blank the week (the schedule itself is fine), so it speaks in the
+        // panel only — and an unknown set is safer than a stale one that offers buttons for decisions
+        // that may already be gone.
+        setPending([]);
+        setPendingMessage({ tone: "error", text: t("schedules.pending.loadFailed") });
+      })
+      .finally(() => {
+        if (cancelled) {
+          return;
+        }
+
+        setPendingLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canReviewQueue, reloadToken, today, t]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -430,6 +560,9 @@ export default function SchedulesPage() {
 
   function refresh() {
     setLoading(true);
+    // The queue is re-read by the same bump; keeping the flag here means a manual refresh shows the
+    // same "đang tải" line the week table does instead of silently keeping stale rows.
+    setPendingLoading(true);
     setPageError("");
     setReloadToken((token) => token + 1);
   }
@@ -458,6 +591,26 @@ export default function SchedulesPage() {
   const manageableIds = useMemo(
     () => new Set(scopedBranches.map((branch) => branch.id)),
     [scopedBranches],
+  );
+
+  /**
+   * What the caller may actually decide. `review_shift_registration` accepts the organization's owner or
+   * the head of the registration's branch (SCRUM-23/61), while the list endpoint answers a manager with
+   * the whole organization — an unfiltered queue would put buttons on rows the API refuses with `403`,
+   * the same reason the week table filters through `manageableIds`.
+   *
+   * Ordered by work date, earliest first: a queue is worked from the top.
+   */
+  const reviewQueue = useMemo(
+    () =>
+      pending
+        .filter((registration) => manageableIds.has(registration.branch_id))
+        .sort((first, second) =>
+          first.work_date === second.work_date
+            ? first.created_at.localeCompare(second.created_at)
+            : first.work_date.localeCompare(second.work_date),
+        ),
+    [pending, manageableIds],
   );
 
   /**
@@ -985,6 +1138,96 @@ export default function SchedulesPage() {
   }
 
   /**
+   * One decision on a registration (SCRUM-104). The route answers with the reviewed row; this removes it
+   * from the queue and re-reads the week, because approval is what writes the `shift_assignments` row the
+   * table below draws — without the reload the manager would approve a ca and see nothing change.
+   */
+  async function decide(
+    registration: PendingRegistration,
+    approve: boolean,
+    reason: string | null,
+  ): Promise<boolean> {
+    const name = registration.employee?.full_name ?? t("schedules.deletedEmployee");
+
+    setReviewingId(registration.id);
+    setPendingMessage(null);
+
+    try {
+      const response = await fetch(
+        `/api/shift-registrations/${registration.id}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ approve, reject_reason: reason }),
+        },
+      );
+      const data = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+
+      if (!response.ok) {
+        setPendingMessage({
+          tone: "error",
+          text: reviewErrorMessage(response.status, data?.error, t),
+        });
+
+        // `404` means somebody already decided it, or the employee withdrew the registration: the queue
+        // is stale, so re-read it instead of leaving a row whose button can only fail again.
+        if (response.status === 404) {
+          refresh();
+        }
+
+        return false;
+      }
+
+      setPending((rows) => rows.filter((row) => row.id !== registration.id));
+      setPendingMessage({
+        tone: "ok",
+        text: approve
+          ? t("schedules.pending.approved", {
+              name,
+              day: formatDayMonth(registration.work_date),
+            })
+          : t("schedules.pending.rejected", { name }),
+      });
+      refresh();
+
+      return true;
+    } catch {
+      setPendingMessage({ tone: "error", text: t("error.network") });
+      return false;
+    } finally {
+      setReviewingId("");
+    }
+  }
+
+  function openReject(registration: PendingRegistration) {
+    setRejecting(registration);
+    setRejectReason("");
+    setRejectError("");
+  }
+
+  async function confirmReject() {
+    if (!rejecting) {
+      return;
+    }
+
+    const reason = rejectReason.trim();
+
+    // `review_shift_registration` refuses an empty reason (`22023`) and the employee deserves the
+    // sentence anyway, so the dialog answers before the request goes out.
+    if (reason === "") {
+      setRejectError(t("schedules.pending.reasonRequired"));
+      return;
+    }
+
+    if (await decide(rejecting, false, reason)) {
+      setRejecting(null);
+      setRejectReason("");
+    }
+  }
+
+  /**
    * The ca the create dialog was opened from — clicking "Thêm" inside a ca row of the week table fixes
    * that row's ca (see `openCreate`), while the toolbar button ("Xếp ca") leaves it `null` so the picker
    * stays available. `unlockShift` clears it when the manager wants a different ca after all.
@@ -1168,6 +1411,137 @@ export default function SchedulesPage() {
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
           {pageError}
         </div>
+      )}
+
+      {/*
+        SCRUM-104: the approval queue. It sits above the week because it is the only thing on this screen
+        that is waiting for the reader — everything below has already been decided. A pending row is not
+        an assignment: approving it is what writes the `shift_assignments` row the table then draws.
+      */}
+      {canReviewQueue && (
+        <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-surface shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                <CalendarClock size={18} />
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  {t("schedules.pending.title")}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {t("schedules.pending.subtitle")}
+                </p>
+              </div>
+            </div>
+            <span className="w-fit whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-amber-700">
+              {t("schedules.pending.count", { count: reviewQueue.length })}
+            </span>
+          </div>
+
+          {pendingMessage && (
+            <p
+              className={`border-b border-slate-100 px-4 py-2 text-xs ${
+                pendingMessage.tone === "ok"
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-rose-50 text-rose-700"
+              }`}
+            >
+              {pendingMessage.text}
+            </p>
+          )}
+
+          {pendingLoading && (
+            <p className="flex items-center justify-center gap-2 px-4 py-6 text-xs text-slate-400">
+              <Loader2 size={14} className="animate-spin text-primary" />
+              {t("schedules.pending.loading")}
+            </p>
+          )}
+
+          {!pendingLoading && reviewQueue.length === 0 && (
+            <p className="px-4 py-6 text-center text-xs text-slate-400">
+              {t("schedules.pending.empty")}
+            </p>
+          )}
+
+          {!pendingLoading && reviewQueue.length > 0 && (
+            <ul className="divide-y divide-slate-100">
+              {reviewQueue.map((registration) => {
+                const name =
+                  registration.employee?.full_name ?? t("schedules.deletedEmployee");
+                const busy = reviewingId === registration.id;
+
+                return (
+                  <li
+                    key={registration.id}
+                    className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-slate-900">
+                        <span className="whitespace-nowrap">{name}</span>
+                        <span className="whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                          {registration.shift?.name ?? "—"}
+                        </span>
+                        <span className="whitespace-nowrap tabular-nums text-slate-600">
+                          {weekdayLong(registration.work_date, locale)} ·{" "}
+                          {formatDayMonth(registration.work_date)}
+                        </span>
+                        {registration.shift && (
+                          <span className="whitespace-nowrap text-[11px] font-normal tabular-nums text-slate-500">
+                            {formatClockTime(registration.shift.start_time, "--:--")} –{" "}
+                            {formatClockTime(registration.shift.end_time, "--:--")}
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                        <span className="whitespace-nowrap">
+                          {branchNames.get(registration.branch_id) ?? "—"}
+                        </span>
+                        <span className="whitespace-nowrap">
+                          {t("schedules.pending.requestedAt", {
+                            time: formatDateTime(registration.created_at, locale),
+                          })}
+                        </span>
+                      </p>
+                      {registration.note && (
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {t("schedules.pending.note", { note: registration.note })}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={t("schedules.pending.rejectAria", { name })}
+                        onClick={() => openReject(registration)}
+                        disabled={busy}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        <X size={13} />
+                        {t("schedules.pending.reject")}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("schedules.pending.approveAria", { name })}
+                        onClick={() => void decide(registration, true, null)}
+                        disabled={busy}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-primary-strong disabled:opacity-50"
+                      >
+                        {busy ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Check size={13} />
+                        )}
+                        {t("schedules.pending.approve")}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       )}
 
       <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-surface shadow-sm">
@@ -1860,6 +2234,85 @@ export default function SchedulesPage() {
               >
                 {saving && <Loader2 size={13} className="animate-spin" />}
                 {saving ? t("common.saving") : t("schedules.saveShift")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/*
+        SCRUM-104: the rejection reason. `review_shift_registration` refuses an empty one (`22023`) and the
+        employee reads the sentence, so it is asked here instead of sending a rejection that can only fail.
+      */}
+      {rejecting && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center">
+          <div className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-surface p-4 shadow-2xl sm:p-6">
+            <div className="flex items-start justify-between">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+                  <CalendarClock size={18} />
+                </span>
+                <div>
+                  <h2 className="font-bold text-slate-900">
+                    {t("schedules.pending.rejectTitle")}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t("schedules.pending.rejectSubtitle")}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={t("common.close")}
+                onClick={() => setRejecting(null)}
+              >
+                <X size={18} className="text-slate-400" />
+              </button>
+            </div>
+
+            <p className="mt-4 rounded-lg border border-slate-200 bg-app px-3 py-2.5 text-xs font-semibold text-slate-700">
+              {rejecting.employee?.full_name ?? t("schedules.deletedEmployee")}
+              {" · "}
+              {rejecting.shift?.name ?? "—"}
+              {" · "}
+              <span className="tabular-nums">
+                {formatDayMonth(rejecting.work_date)}
+              </span>
+            </p>
+
+            <label className="mt-4 block text-xs font-semibold text-slate-600">
+              {t("schedules.pending.rejectReasonLabel")}
+              <textarea
+                value={rejectReason}
+                onChange={(event) => {
+                  setRejectReason(event.target.value);
+                  setRejectError("");
+                }}
+                maxLength={300}
+                rows={3}
+                placeholder={t("schedules.pending.rejectReasonPlaceholder")}
+                className={`${inputClassName} resize-none`}
+              />
+            </label>
+
+            {rejectError && <p className="mt-2 text-[11px] text-rose-600">{rejectError}</p>}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejecting(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmReject()}
+                disabled={reviewingId !== ""}
+                className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-rose-700 disabled:opacity-50"
+              >
+                {reviewingId !== "" && <Loader2 size={13} className="animate-spin" />}
+                {t("schedules.pending.confirmReject")}
               </button>
             </div>
           </div>

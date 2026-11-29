@@ -10,15 +10,21 @@ import {
   Save,
   Search,
   ShieldCheck,
+  UserPlus,
   UserRoundCheck,
   Users,
   UserX,
 } from "lucide-react";
 
 import { useLocale } from "@/components/LocaleProvider";
+import AttachStaffDialog from "@/components/AttachStaffDialog";
+import EmployeeRecordDialog, {
+  type EmployeeRecordTarget,
+} from "@/components/EmployeeRecordDialog";
 import PayRateDialog, { type PayRateTarget } from "@/components/PayRateDialog";
 import { useProfile } from "@/components/ProfileProvider";
 import { roleLabel } from "@/lib/accessPolicy";
+import type { EmployeeProfile } from "@/lib/domain/entities/EmployeeProfile";
 import type { PayProfile } from "@/lib/domain/entities/PayProfile";
 import type { Payslip, PayslipStatus } from "@/lib/domain/entities/Payslip";
 import {
@@ -28,7 +34,9 @@ import {
   type AppRole,
 } from "@/lib/domain/roles";
 import { formatCurrency, formatDate } from "@/lib/i18n/format";
+import { employmentTypeLabel } from "@/lib/i18n/labels";
 import type { MessageKey } from "@/lib/i18n/translate";
+import { daysUntilDate } from "@/lib/usecases/employmentTimeline";
 import { businessMonth } from "@/lib/usecases/payrollPeriod";
 
 /** The status pill of the final-salary cell; the labels are the payroll screen's own dictionary keys. */
@@ -173,6 +181,23 @@ export default function StaffPage() {
   const [rateTarget, setRateTarget] = useState<PayRateTarget | null>(null);
   /** SCRUM-93: this month's payslips, so the final salary sits next to the rate it is built from. */
   const [payslips, setPayslips] = useState<Payslip[]>([]);
+  /**
+   * SCRUM-105: hồ sơ nhân sự (loại hình làm việc, ngày thử việc/hợp đồng, ảnh khuôn mặt). A resource of its own,
+   * so a database that has not run `SCRUM-105_employee_profiles.sql` leaves the rest of the table working —
+   * the column says it could not read the records instead of the whole screen failing.
+   */
+  const [profiles, setProfiles] = useState<EmployeeProfile[]>([]);
+  const [profilesUnavailable, setProfilesUnavailable] = useState(false);
+  const [recordTarget, setRecordTarget] = useState<EmployeeRecordTarget | null>(
+    null,
+  );
+  /**
+   * SCRUM-106: "Gắn tài khoản" — an account that signs in but belongs to no organization is invisible here (RLS),
+   * so the owner names it by email and the database attaches it. `attachNotice` is the confirmation the table shows
+   * after a successful attach, because the row that appears is one the screen had never seen before.
+   */
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachNotice, setAttachNotice] = useState("");
   const [drafts, setDrafts] = useState<Record<string, StaffDraft>>({});
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
@@ -189,6 +214,8 @@ export default function StaffPage() {
       rates: PayProfile[];
       ratesUnavailable: boolean;
       payslips: Payslip[];
+      profiles: EmployeeProfile[];
+      profilesUnavailable: boolean;
       error: string | null;
     }> {
       // The branch picker needs the list, and both reads belong to the owner (`staff:manage` and
@@ -196,15 +223,22 @@ export default function StaffPage() {
       //
       // SCRUM-92 adds the pay profiles to the same batch: the salary cell below and the rates tab on
       // `/payroll` then describe one list, and the dialog this page opens writes through the same endpoints.
-      // SCRUM-93 adds this month's payslips for the "Lương thực nhận" column.
+      // SCRUM-93 adds this month's payslips for the "Lương thực nhận" column; SCRUM-105 adds the employment
+      // records for the "Hồ sơ" column.
       const month = businessMonth();
-      const [usersResponse, branchesResponse, ratesResponse, payslipsResponse] =
-        await Promise.all([
-          fetch("/api/users", { cache: "no-store" }),
-          fetch("/api/branches", { cache: "no-store" }),
-          fetch("/api/payroll/profiles", { cache: "no-store" }),
-          fetch(`/api/payroll/payslips?month=${month}`, { cache: "no-store" }),
-        ]);
+      const [
+        usersResponse,
+        branchesResponse,
+        ratesResponse,
+        payslipsResponse,
+        profilesResponse,
+      ] = await Promise.all([
+        fetch("/api/users", { cache: "no-store" }),
+        fetch("/api/branches", { cache: "no-store" }),
+        fetch("/api/payroll/profiles", { cache: "no-store" }),
+        fetch(`/api/payroll/payslips?month=${month}`, { cache: "no-store" }),
+        fetch("/api/employee-profiles", { cache: "no-store" }),
+      ]);
 
       if (!usersResponse.ok) {
         const data = (await usersResponse.json().catch(() => null)) as {
@@ -217,6 +251,8 @@ export default function StaffPage() {
           rates: [],
           ratesUnavailable: false,
           payslips: [],
+          profiles: [],
+          profilesUnavailable: false,
           error: actionErrorMessage(usersResponse.status, data),
         };
       }
@@ -235,6 +271,12 @@ export default function StaffPage() {
         payslips: payslipsResponse.ok
           ? ((await payslipsResponse.json()) as Payslip[])
           : [],
+        profiles: profilesResponse.ok
+          ? ((await profilesResponse.json()) as EmployeeProfile[])
+          : [],
+        // Same reasoning as the rates: a database without `SCRUM-105` answers `500` here, and the owner must
+        // still be able to manage roles and branches — the cell says so instead of the screen failing.
+        profilesUnavailable: !profilesResponse.ok,
         error: null,
       };
     }
@@ -250,6 +292,8 @@ export default function StaffPage() {
         setRates(result.rates);
         setRatesUnavailable(result.ratesUnavailable);
         setPayslips(result.payslips);
+        setProfiles(result.profiles);
+        setProfilesUnavailable(result.profilesUnavailable);
         setDrafts(
           Object.fromEntries(
             result.members.map((member) => [member.id, toDraft(member)]),
@@ -268,6 +312,8 @@ export default function StaffPage() {
         setRates([]);
         setRatesUnavailable(false);
         setPayslips([]);
+        setProfiles([]);
+        setProfilesUnavailable(false);
         setDrafts({});
         setPageError("Không thể kết nối tới máy chủ. Vui lòng thử lại.");
         setLoading(false);
@@ -342,6 +388,20 @@ export default function StaffPage() {
 
     return map;
   }, [payslips]);
+
+  /**
+   * The employment record of each account (SCRUM-105), keyed by `user_id` — an account without a record simply
+   * has no entry, which the cell renders as "chưa có hồ sơ" rather than as an error.
+   */
+  const recordOf = useMemo(() => {
+    const map = new Map<string, EmployeeProfile>();
+
+    profiles.forEach((record) => {
+      map.set(record.user_id, record);
+    });
+
+    return map;
+  }, [profiles]);
 
   /**
    * The rows the table shows: the search filter (name, role label or branch name), then the order this
@@ -453,7 +513,7 @@ export default function StaffPage() {
     <div className="space-y-6">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Nhân sự / SCRUM-24 · SCRUM-63
+          Nhân sự
         </p>
         <h1 className="mt-1 text-2xl font-bold text-slate-900">Quản lý nhân sự</h1>
         <p className="mt-1 text-sm text-slate-500">
@@ -549,16 +609,35 @@ export default function StaffPage() {
               className="w-full text-sm outline-none placeholder:text-slate-400"
             />
           </div>
-          <button
-            type="button"
-            onClick={refresh}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            Tải lại
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAttachNotice("");
+                setAttachOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <UserPlus size={14} />
+              {t("staff.attach.open")}
+            </button>
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              Tải lại
+            </button>
+          </div>
         </div>
+
+        {attachNotice && (
+          <p className="border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-700">
+            {attachNotice}
+          </p>
+        )}
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
@@ -571,7 +650,7 @@ export default function StaffPage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] text-left text-sm">
+            <table className="w-full min-w-[1200px] text-left text-sm">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="whitespace-nowrap px-4 py-3 font-semibold">
@@ -582,6 +661,9 @@ export default function StaffPage() {
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 font-semibold">
                     Chi nhánh làm việc
+                  </th>
+                  <th className="whitespace-nowrap px-4 py-3 font-semibold">
+                    {t("staff.record.column")}
                   </th>
                   {managesPayroll && (
                     <th className="whitespace-nowrap px-4 py-3 font-semibold">
@@ -686,6 +768,24 @@ export default function StaffPage() {
                           </>
                         )}
                       </td>
+                      <td className="px-4 py-3">
+                        <EmployeeRecordCell
+                          profile={recordOf.get(member.id) ?? null}
+                          unavailable={profilesUnavailable}
+                          onOpen={() => {
+                            setPageError("");
+                            setRecordTarget({
+                              userId: member.id,
+                              fullName: member.full_name,
+                              // The dialog edits the role too, and `PATCH /api/users/{id}` replaces the record —
+                              // so the row's current values travel with it (SCRUM-63's branch included).
+                              role: member.role,
+                              isActive: member.is_active,
+                              branchId: member.branch_id,
+                            });
+                          }}
+                        />
+                      </td>
                       {managesPayroll && (
                         <td className="px-4 py-3">
                           <RateCell
@@ -781,6 +881,63 @@ export default function StaffPage() {
           onSaved={() => refresh()}
         />
       )}
+
+      {attachOpen && (
+        <AttachStaffDialog
+          onClose={() => setAttachOpen(false)}
+          onAttached={(name) => {
+            setAttachOpen(false);
+            setAttachNotice(t("staff.attach.done", { name }));
+            // The new member did not exist for this screen a moment ago, so the directory is re-read rather than
+            // patched: `GET /api/users` is what decides which rows exist.
+            refresh();
+          }}
+        />
+      )}
+
+      {recordTarget && (
+        <EmployeeRecordDialog
+          target={recordTarget}
+          profile={recordOf.get(recordTarget.userId) ?? null}
+          onClose={() => setRecordTarget(null)}
+          // The dialog already holds the saved row, so the list is updated in place: a full reload would blank
+          // the table behind an open dialog for no reason, and the cell has to show the record immediately.
+          onSaved={(stored, appliedRole) => {
+            setProfiles((current) => [
+              ...current.filter((record) => record.user_id !== stored.user_id),
+              stored,
+            ]);
+
+            // A role change is a different record (`users.role`), so the row, its draft and the dialog's own target
+            // are updated here instead of reloading the table behind an open dialog.
+            if (appliedRole) {
+              setMembers((current) =>
+                current.map((member) =>
+                  member.id === stored.user_id
+                    ? { ...member, role: appliedRole }
+                    : member,
+                ),
+              );
+              setDrafts((current) =>
+                current[stored.user_id]
+                  ? {
+                      ...current,
+                      [stored.user_id]: {
+                        ...current[stored.user_id],
+                        role: appliedRole,
+                      },
+                    }
+                  : current,
+              );
+              setRecordTarget((current) =>
+                current && current.userId === stored.user_id
+                  ? { ...current, role: appliedRole }
+                  : current,
+              );
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -874,3 +1031,97 @@ function RateCell({
     </>
   );
 }
+
+/**
+ * The "Hồ sơ" cell of one account (SCRUM-105): the employment-type chip, the job title and, when there is one,
+ * the deadline that matters today — "còn 12 ngày thử việc" / "hợp đồng quá hạn 3 ngày".
+ *
+ * Both counts are derived with `daysUntilDate` (Asia/Bangkok) instead of stored, so the cell cannot disagree with
+ * the dialog or with the date it is showing. The whole cell is the button that opens the record; an account
+ * without one reads "chưa có hồ sơ" and opens the same empty form, which is how the owner creates it.
+ *
+ * `unavailable` is the database-without-`SCRUM-105` case: the rest of the table keeps working and this cell says
+ * the records could not be read (the `payroll.rates.loadFailed` pattern next to it).
+ */
+function EmployeeRecordCell({
+  profile,
+  unavailable,
+  onOpen,
+}: {
+  profile: EmployeeProfile | null;
+  unavailable: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useLocale();
+
+  if (unavailable) {
+    return (
+      <p className="max-w-40 text-[10px] text-slate-400">
+        {t("staff.record.loadFailed")}
+      </p>
+    );
+  }
+
+  const probationDays =
+    profile?.employment_type === "PROBATION"
+      ? daysUntilDate(profile.probation_end_date)
+      : null;
+  const contractDays = daysUntilDate(profile?.contract_end_date ?? null);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t("staff.record.open")}
+      className="flex min-h-10 max-w-48 flex-col items-start gap-0.5 text-left"
+    >
+      {profile ? (
+        <>
+          <span
+            className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+              profile.employment_type === "PROBATION"
+                ? "border-amber-200 bg-amber-50 text-amber-700"
+                : "border-slate-200 bg-surface-muted text-slate-600"
+            }`}
+          >
+            {employmentTypeLabel(profile.employment_type, t)}
+          </span>
+          <span className="max-w-44 truncate text-[11px] text-slate-600">
+            {profile.job_title ?? "—"}
+          </span>
+          {probationDays !== null && (
+            <span
+              className={`whitespace-nowrap text-[10px] font-semibold ${
+                probationDays < 0 ? "text-rose-600" : "text-amber-600"
+              }`}
+            >
+              {probationDays < 0
+                ? t("staff.record.probationOver", {
+                    days: Math.abs(probationDays),
+                  })
+                : t("staff.record.probationHint", { days: probationDays })}
+            </span>
+          )}
+          {contractDays !== null && (
+            <span
+              className={`whitespace-nowrap text-[10px] ${
+                contractDays < 0 ? "text-rose-600" : "text-slate-500"
+              }`}
+            >
+              {contractDays < 0
+                ? t("staff.record.contractOver", {
+                    days: Math.abs(contractDays),
+                  })
+                : t("staff.record.contractHint", { days: contractDays })}
+            </span>
+          )}
+        </>
+      ) : (
+        <span className="text-[11px] text-slate-400 underline decoration-dotted">
+          {t("staff.record.none")}
+        </span>
+      )}
+    </button>
+  );
+}
+

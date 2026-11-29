@@ -333,6 +333,15 @@ The inbox is a **read surface**; the database is its only producer (SCRUM-70/71/
   a 30 s poll were the only things that could update it — reading did not navigate, so the badge stayed wrong
   until a reload. A new screen that changes a read state must dispatch the event too; it carries no data, it
   only says "re-read", so a missed one costs latency and never a wrong number.
+- **Đăng ký ca** is a request, not a shift (SCRUM-104). `SCRUM-104_shift_registration_review_notifications.sql`
+  is what makes a pending registration audible: INSERT fans `SHIFT_REGISTRATION_CREATED` out to the branch
+  head **and** every owner (`organization_owner_ids || branch_manager_ids`, actor removed, so a branch nobody
+  heads still reaches the owner), and `PENDING → REJECTED` sends `SHIFT_REGISTRATION_REJECTED` to the
+  employee with the reason. `PENDING → APPROVED` deliberately sends nothing extra — the `shift_assignments`
+  trigger already says "Bạn được xếp ca làm việc", and two bells for one decision is noise. Both codes are in
+  `notificationCatalog.ts` under `schedule`, and `related_entity_type = 'shift_registration'` opens
+  `/schedules`. The trigger body is guarded by `to_regprocedure` (SCRUM-90's pattern), so a project without
+  SCRUM-70 registers a ca instead of answering `500`, and its warnings go to the Postgres log.
 - Deploy order: `SCRUM-70` → `SCRUM-71` → `SCRUM-72`, before or together with the build. No column of a
   table the app already selects is added, so there is no `42703` risk and no app-side order dependency —
   unlike SCRUM-68/69.
@@ -998,6 +1007,20 @@ screen that talks to Supabase Auth directly instead of through `app/api/**`.
     gets an inline "Gán chi nhánh" (a `PATCH /api/users/{id}` carrying the account's current
     `role`/`is_active`, because that endpoint replaces the record) beside the message instead of being
     sent to `/staff` and back. A manager sees the sentence alone, as before.
+- A ca an employee registers for themselves is **not** on the schedule until somebody approves it
+  (SCRUM-23/104), and that gate is the database's, not a filter: `shift_registrations_insert_own` forces
+  `status = 'PENDING'`, `review_shift_registration` is the only thing that writes the `shift_assignments`
+  row, and `GET /api/schedules` reads `shift_assignments` only — so there is nothing to filter and a pending
+  row can never leak into the week table. A ca the manager arranges with "Xếp ca" is `SCHEDULED` immediately
+  and never passes through the queue. What the screen owed the reader was the *queue*: `/schedules` renders
+  "Đăng ký ca chờ duyệt" above the week (only with `schedule:manage`, reading the `status=PENDING` filter of
+  `GET /api/shift-registrations`, narrowed to the branches the caller heads because
+  `review_shift_registration` refuses anyone else) with Duyệt / Từ chối — the reject dialog asks for the
+  reason SCRUM-23 refuses to do without,
+  and approval re-reads the week because it just wrote an assignment. The queue is not week-scoped on purpose:
+  a registration for next month is exactly the row a week read would hide. A `PENDING` row whose ca has
+  already ended can no longer be approved (`shift_assignments_block_past`, SCRUM-81) — it is rejected with a
+  reason, and SCRUM-104 §3(b) lists that backlog.
 - `/schedules` renders the week as a **table** — one row per *working* ca (earliest first), seven day
   columns, and one block per assignment inside a cell — not as the stacked day sections SCRUM-30 shipped. A
   zero-length template (`Nghỉ`) is not a row any more (SCRUM-86): a day off is the `LEAVE` marker inside the
@@ -1464,6 +1487,128 @@ index `(org, customer, kind, due_on, contract, service, ngày Bangkok)` biến d
 
 
 
+## Hồ sơ nhân sự + một ảnh khuôn mặt dùng lại (SCRUM-105)
+
+`supabase/sql/SCRUM-105_employee_profiles.sql` adds `public.employee_profiles` (one row per account), the private
+bucket `employee-face-photos` and the one-column RPC `employee_face_photo(uuid)`. Run it, then ship the build; it is
+additive (no column on `users`), so a database without it only makes the new endpoints answer `500`.
+
+- **Why a table, not columns on `users`**: `users_select_authenticated` is `using (true)` — every member reads the
+  whole table — and `GET /api/auth/session` / `STAFF_COLUMNS` select `users` on every screen, so a new column there
+  would either publish a phone number to every colleague or answer `42703` on a half-migrated database. The record is
+  readable by **its owner and the organization's owner** only (`employee_profiles_select_scope`).
+- **`employment_type` is a vocabulary in the app, not a CHECK**: `EMPLOYMENT_TYPES` (`PROBATION` = thử việc,
+  `OFFICIAL` = chính thức) + `employmentTypeLabel` (`lib/i18n/labels.ts`); a stored value the union does not know
+  renders itself (the SCRUM-103 lesson). Dates are validated in `SaveEmployeeProfileUseCase` (`400` naming the field),
+  with `employee_profiles_dates_check` as the backstop.
+- **One face photo per employee, and it is a path** (`face_photo_path`), never a URL: `GET
+  /api/employee-profiles/{userId}/face-photo` mints a 60-second signed link after `employee_face_photo(uuid)` let the
+  caller read that one column. A manager needs the face (to compare with a check-in photo on `/attendance`) without
+  the contract, and RLS filters rows rather than columns — hence the `security definer` RPC, which is the only door,
+  revoked from `public`/`anon` and granted to `authenticated`.
+- **The employee may replace their own photo, nothing else**: `employee_profiles_update_self` + the
+  `employee_profiles_guard_self` trigger (the SCRUM-21 shape) copy every contract column back from the old row and
+  refuse a path outside `<org>/<auth.uid()>/`. The owner writes the record (`PUT`), which is why the dialog disables
+  the photo until the first save.
+- **Not a retention job**: unlike `attendance-photos` (90 days), a record photo lives as long as the employment
+  record. A replacement is a **new** object (`face-<instant>.<ext>`) and the old one is deleted best-effort, because
+  the bucket has no UPDATE policy on purpose.
+- **Routes** (`app/api/employee-profiles/**`, each with its `@swagger` block): `GET` list (`staff:manage`),
+  `PUT /{userId}` (`staff:manage`, parser `_lib/employeeProfileRequest.ts`), `GET|POST|DELETE /{userId}/face-photo`
+  (bare `requireCaller()` — self is allowed, and the use case plus the storage policy decide the rest). `/staff`
+  gained the **Hồ sơ** column and `components/EmployeeRecordDialog.tsx`; `/attendance`'s photo dialog gained the
+  **Ảnh hồ sơ** pane; `components/FacePhotoCapture.tsx` downscales to a 1024 px JPEG before uploading.
+- **Not shipped**: automated face **matching** (needs consent + a vendor — ask first), any change inside
+  `hr_mobile_app/` (it uploads no attendance photo at all today), and a probation-end reminder (needs `pg_cron`).
+
+### Gói dịch vụ + thời hạn của khách hàng
+
+The package and the term of a customer are **the current contract's**, not a field on `customers`: `plan_code`,
+`billing_cycle`, `start_date`, `end_date` and the generated `monthly_fee` already live there, and `/customers` already
+derives the current plan (`currentContractOf`). SCRUM-105 adds the missing way to *enter* and *read* a term:
+
+- `lib/usecases/contractTerm.ts` — `contractTermMonths(start, end)` (`0` = "cannot tell") and
+  `CONTRACT_TERM_PRESETS` (3/6/12/24/36). One copy, used by the dialog's preset buttons and the customer row.
+- `components/ContractDialog.tsx` — a **Thời hạn** row of preset buttons that rewrites `end_date` (and marks the one
+  the chosen dates currently describe). The end date stays the truth; a bespoke term is typed there.
+- `app/customers/page.tsx` — the plan cell now also prints `12 tháng · còn 92 ngày` (derived with `daysUntilDate`),
+  so "gói nào, bao lâu" is answerable without opening the contracts tab.
+
+## Đồng bộ tài khoản app ↔ web, và ba chỉnh sửa hồ sơ (SCRUM-106)
+
+An account that can sign in — on the phone, for weeks — but never appears in `/staff` has
+`users.organization_id = null`: `users_select_authenticated` (SCRUM-51) is
+`id = auth.uid() or organization_id = current_organization_id()`, so the owner cannot read that row, never mind update
+it. Both clients read the same project; the symptom is a missing `organization_id`, not two databases.
+
+- **`supabase/sql/SCRUM-106_attach_staff_accounts.sql`** (run before the build): restates the SCRUM-50
+  `on_auth_user_created` trigger and backfills profiles, reports every unattached account (the email comes from
+  `auth.users` — `public.users` has no email column), adds `attach_staff_account(p_email, p_role)` — owner-only,
+  `security definer`, revoked from `public`/`anon`, and never moves an account between organizations — and carries one
+  editor block that attaches all of them to a literal organization id the operator pastes in (the SQL editor has no
+  session, so `is_organization_owner()` cannot pass there).
+- **The `staff-account` Edge Function now attaches at creation** (`organization_id`, `role`, `is_active`, register row
+  marked claimed) instead of leaving the person to redeem the join code — which an employee who only uses the phone
+  never does. **Redeploy it by hand** (Dashboard → Edge Functions → paste
+  `supabase/functions/staff-account/index.ts`); without that, only the in-app attach exists.
+- **`/staff` → "Gắn tài khoản"** (`components/AttachStaffDialog.tsx` →
+  `POST /api/organizations/accounts/attach`, `organization:manage` → `AttachStaffAccountUseCase` →
+  `IUserRepository.attachByEmail`) is the in-product path for accounts that already exist: the owner types the email,
+  picks EMPLOYEE/MANAGER, and the directory re-reads itself. The picker cannot be a list, because an unattached
+  account is exactly the row this session may not read.
+- **Hồ sơ dialog**: a Vietnamese phone rule (`lib/domain/vietnamPhone.ts` — mobile `0`+`3/5/7/8/9`, landline `02…`,
+  separators dropped, stored as `0xxxxxxxxx`, `400` naming the field) and a **Vai trò** dropdown (`APP_ROLES` +
+  `roleLabel`). The role is not part of `employee_profiles`: saving the dialog `PUT`s the record and then `PATCH`es
+  `/api/users/{id}` with the row's current `is_active`/`branch_id`, because that endpoint replaces the record. The
+  caller's own row is locked ("không thể tự đổi vai trò") — `UpdateStaffUseCase` refuses that.
+- **No ticket numbers on any screen.** Copy that read `"… / SCRUM-44"` or `"chạy SCRUM-58_…sql"` now says what the
+  reader should do: no `SCRUM-` appears inside a value of `lib/i18n/messages/{vi,en}.ts` or in JSX copy. Code
+  comments, `@swagger` prose and the SQL scripts keep theirs — that is developer documentation, not UI.
+
+## Form demo ở landing site ghi vào hàng đợi CRM (SCRUM-107)
+
+The landing form (`landing_website`, `/contact`) used to post to `NEXT_PUBLIC_LEAD_ENDPOINT`, which was never
+configured — a submit reached nothing, and `/customers → Yêu cầu demo` only ever held rows an owner typed by
+hand. It now writes one row, through three pieces that each own one thing:
+
+- **`supabase/sql/SCRUM-107_landing_demo_leads.sql`** (run it before the landing deploy) relaxes one CHECK and
+  adds one public door plus one trigger:
+  - `customer_leads_company_check` is now `char_length(btrim(company_name)) <= 160`, because "Tên doanh
+    nghiệp" is optional on the form and inventing a name in SQL would store something nobody sent. The screen
+    renders "—"; `assertLeadInput` still demands 2 characters from `POST /api/leads`, so the owner's own
+    dialog is unchanged.
+  - `submit_demo_lead(...)` is `security definer` and the **only** door an anonymous visitor has. Never replace
+    it with an `INSERT` policy for `anon`: a policy hands over *every column*, so a stranger could file a lead
+    already marked `CONVERTED` (or into another tenant). The function fixes `status = 'NEW'`, resolves
+    `organization_id` itself (exactly one organization, otherwise `DEMO_LEAD_ORGANIZATION_AMBIGUOUS`), and a
+    double submit — the same address within 10 minutes — returns the existing id instead of a second row.
+  - `revoke execute … from public, anon, authenticated` then `grant execute … to anon` (the SCRUM-70 rule, in
+    the other direction). `authenticated` keeps no door: the dashboard writes through `POST /api/leads`, which
+    carries the caller's role.
+  - `customer_leads_notify` fans `DEMO_LEAD_RECEIVED` out to `organization_owner_ids(...)`, guarded by
+    `to_regprocedure` so a project without SCRUM-70 still stores the lead. The code and its new `customers`
+    category live in `lib/domain/notificationCatalog.ts`; `related_entity_type = 'customer_lead'` opens
+    `/customers`, and `/notifications` needed an icon for the new chip (a category without one fails `tsc`).
+- **`landing_website/app/api/lead/route.ts`** — the form posts to its own site, not to Supabase. The route
+  validates the body, drops the honeypot silently, applies a per-IP limit (per process, a speed bump), then
+  calls the RPC with a **server-only** `SUPABASE_URL` / `SUPABASE_ANON_KEY` — no `NEXT_PUBLIC_`, because the
+  key must not be in the bundle. A missing variable answers `503`; a machine token from the function
+  (`DEMO_LEAD_INVALID_EMAIL`, …) answers `400` with the one Vietnamese sentence for it. It never reports a
+  success it did not store.
+- **`landing_website/lib/lead.ts`** — `LeadIntent` maps the form's topic to the stored code (`LANDING_DEMO` /
+  `LANDING_TRIAL` / `LANDING_QUOTE` / `LANDING_OTHER`), which travels in `customer_leads.source`. The label is
+  `leadSourceLabel` in `lib/i18n/labels.ts` (the `labelOf` vocabulary, so a code this build does not know
+  renders itself), and `/customers` shows it as a chip — a row filed by hand keeps the generic `LANDING` and
+  shows none.
+- **`/customers`** also prints the lead's phone as a `tel:` link (it was captured and never displayed) and
+  badges the tab with the count of `NEW` requests, counted only while the list is unfiltered so a filter
+  cannot promise a total it is not showing.
+
+**Deploy order**: `SCRUM-107` → landing deploy (with both env vars) → the HR build. The build reads no new
+column, so it cannot answer `42703`; a database without the script only makes the landing endpoint answer
+`503` while the rest of `/customers` keeps working. Spam is possible on any public form: the honeypot, the
+per-IP limit and the 10-minute per-address dedupe make it a trickle, and the queue has its delete button.
+
 ## Tóm tắt (Tiếng Việt)
 
 - Đây là web admin Next.js 16 (App Router) của **Humora HR**, dùng Supabase (PostgreSQL + Auth + RLS) làm backend.
@@ -1656,4 +1801,15 @@ index `(org, customer, kind, due_on, contract, service, ngày Bangkok)` biến d
   báo in-app theo ngày. Xoá khách còn hợp đồng hoặc hợp đồng còn dữ liệu trả `409` — dùng trạng thái "Đã rời"
   / "Chấm dứt". Chạy 101 → 102 → build; DB chưa chạy script thì hai màn hình báo đúng câu, phần còn lại của
   app không đổi.
+
+- Form "Đặt lịch Demo" ở landing site ghi thẳng vào `/customers` → Yêu cầu demo (SCRUM-107): trước đây form
+  gửi tới `NEXT_PUBLIC_LEAD_ENDPOINT` (chưa từng khai báo) nên không ai nhận. Nay khách điền form →
+  `landing_website/app/api/lead` (kiểm tra dữ liệu, bẫy bot, giới hạn theo IP) → RPC `submit_demo_lead`
+  (`supabase/sql/SCRUM-107_landing_demo_leads.sql`) → một dòng `customer_leads` trạng thái `NEW`, và chuông
+  của chủ sở hữu rung (`DEMO_LEAD_RECEIVED`). **Không** dùng policy `INSERT` cho `anon`: policy mở *mọi cột*
+  nên người lạ có thể ghi đè `status`/`organization_id`; hàm `security definer` tự quyết tổ chức (đúng một tổ
+  chức), tự đặt `status = 'NEW'`, và 10 phút trùng email thì trả lại id cũ thay vì tạo dòng thứ hai. Chạy
+  script, khai báo `SUPABASE_URL` + `SUPABASE_ANON_KEY` (server-only, **không** `NEXT_PUBLIC_`) cho landing,
+  rồi mới deploy landing; build HR không đọc cột mới nên không thể lỗi `42703`. "Tên doanh nghiệp" vẫn không
+  bắt buộc: ràng buộc `customer_leads_company_check` đã nới để lưu chuỗi rỗng và màn hình hiện "—".
 

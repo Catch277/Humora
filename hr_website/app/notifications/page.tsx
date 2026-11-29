@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Banknote,
   Bell,
+  Briefcase,
   Building2,
   CalendarRange,
   Check,
@@ -96,6 +97,8 @@ const CATEGORY_ICONS: Record<NotificationCategory, typeof Bell> = {
   organization: Store,
   // SCRUM-90: the same `Banknote` the sidebar shows for `/payroll`.
   payroll: Banknote,
+  // SCRUM-107: the same `Briefcase` the sidebar shows for `/customers`.
+  customers: Briefcase,
 };
 
 function statusMessage(
