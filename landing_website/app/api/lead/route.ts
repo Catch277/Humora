@@ -323,7 +323,7 @@ async function sendLeadEmails(params: {
 
   if (params.topic === "quote") {
     try {
-      const pdf = await readFile(path.join(process.cwd(), "public", PRICE_PDF));
+      const pdf = await readFile(path.join(process.cwd(), "public", "docs", PRICE_PDF));
 
       attachments = [
         { filename: PRICE_PDF, content: pdf, contentType: "application/pdf" },
