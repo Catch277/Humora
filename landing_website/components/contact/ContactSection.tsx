@@ -4,11 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CONTACT_INFO } from "@/lib/contact";
-<<<<<<< HEAD
-import { leadIntentOfTopic, submitLead } from "@/lib/lead";
-=======
 import { getHrTrialUrl, submitLead } from "@/lib/lead";
->>>>>>> 26258e15deed37373d4513598f1bf4856066622e
 import { MAX_STANDARD, PLANS, formatVnd, quote } from "@/components/pricing/data";
 
 /* ── Chủ đề liên hệ ───────────────────────────────────────── */
@@ -263,24 +259,18 @@ function ContactBody({
       const finalMessage = [prefix, rawMessage].filter(Boolean).join("\n");
 
       await submitLead({
-        intent: leadIntentOfTopic(topic),
+        topic,
         name,
         email,
         phone,
         company: get("company"),
-<<<<<<< HEAD
-        employees,
-        plan,
-        message: get("message"),
-        // The honeypot travels with the request: `/api/lead` answers "đã nhận" and stores nothing when it
-        // is filled, which also covers a script that posts to the route without rendering this form.
-        website: get("website"),
-=======
         employees: topic === "other" ? "" : employees,
         plan: topic === "other" ? "" : plan,
         message: finalMessage,
         source: "landing",
->>>>>>> 26258e15deed37373d4513598f1bf4856066622e
+        // The honeypot travels with the request: `/api/lead` answers "đã nhận" and stores nothing when it
+        // is filled, which also covers a script that posts to the route without rendering this form.
+        website: get("website"),
       });
 
       // Nếu người dùng chọn "Dùng thử phần mềm", sau khi ghi nhận lead (tự bỏ qua nếu trùng email)
@@ -310,13 +300,8 @@ function ContactBody({
       setStatus("success");
     } catch (err) {
       setFailMessage(
-<<<<<<< HEAD
         err instanceof Error && err.message !== "" && !err.message.startsWith("HTTP_")
           ? err.message
-=======
-        noEndpoint && process.env.NODE_ENV !== "production"
-          ? "Biểu mẫu chưa được kết nối Supabase. Hãy khai báo NEXT_PUBLIC_SUPABASE_URL và NEXT_PUBLIC_SUPABASE_ANON_KEY trong .env.local."
->>>>>>> 26258e15deed37373d4513598f1bf4856066622e
           : "Chưa gửi được yêu cầu. Vui lòng thử lại sau ít phút.",
       );
       setStatus("error");

@@ -11933,7 +11933,6 @@
         }
       }
     },
-<<<<<<< HEAD
     "/api/employee-profiles": {
       "get": {
         "summary": "List the organization's employee records",
@@ -12352,8 +12351,6 @@
         }
       }
     },
-=======
->>>>>>> 26258e15deed37373d4513598f1bf4856066622e
     "/api/emails": {
       "get": {
         "summary": "List logged e-mails",

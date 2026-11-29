@@ -1609,6 +1609,33 @@ column, so it cannot answer `42703`; a database without the script only makes th
 `503` while the rest of `/customers` keeps working. Spam is possible on any public form: the honeypot, the
 per-IP limit and the 10-minute per-address dedupe make it a trickle, and the queue has its delete button.
 
+### `SCRUM-108_demo_lead_organization.sql` — which tenant receives a lead
+
+`submit_demo_lead` first demanded exactly **one** `organizations` row, which this project never has:
+`TRIAL_mode.sql` seeds the sandbox `00000000-0000-4000-a000-000000000001` ("Humora Demo Coffee (Dùng thử)")
+beside the real organization. Every submit therefore answered `DEMO_LEAD_ORGANIZATION_AMBIGUOUS` and nothing
+reached the queue — a symptom that looks exactly like a broken form ("I submitted and it does not show"), which
+is why the dev-terminal line `submit_demo_lead failed (400)` is the thing to read first. The script re-creates
+the function (a new parameter makes a new overload, hence the `drop function` of the 8-argument signature) and
+resolves the tenant in this order: the explicit `p_organization_id` → the single non-sandbox organization that
+has an active `OWNER` → the single non-sandbox organization → an error that names the ambiguity, with §3(b)
+printing every organization so the operator can pin `DEMO_LEAD_ORGANIZATION_ID` in the landing site's
+environment. That id always comes from the **server** environment, never from the form.
+
+Two more things that bit this feature and are worth remembering:
+
+- **The landing form writes two tables, on purpose.** `submit_trial_lead` (`TRIAL_mode.sql`) → `trial_leads` for
+  the trial flow, de-duplicated by e-mail + topic; `submit_demo_lead` → `customer_leads`, the CRM queue
+  `/customers` renders. Writing only the first is why a submission "disappeared": **no screen reads
+  `trial_leads`**. A failure of the second is logged and reported as `crmRecorded: false` rather than failing a
+  request that already stored the lead and sent the e-mail.
+- **A committed merge conflict breaks the build silently.** `11acb56` committed `<<<<<<<` markers into
+  `landing_website/lib/lead.ts`, `landing_website/app/api/lead/route.ts` and
+  `landing_website/components/contact/ContactSection.tsx`, and `nodemailer` (declared in `package.json`) was
+  never installed — so the landing app could not compile at all. Repair the files into one implementation
+  instead of merging them: one route, one payload type (`topic` + `website`), and **no `leadIntentOfTopic`** —
+  the route maps `topic` → `LANDING_*` itself.
+
 ## Tóm tắt (Tiếng Việt)
 
 - Đây là web admin Next.js 16 (App Router) của **Humora HR**, dùng Supabase (PostgreSQL + Auth + RLS) làm backend.

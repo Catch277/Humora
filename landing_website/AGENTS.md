@@ -19,7 +19,15 @@ own `app/api/lead` route, which validates the body, drops the honeypot, applies 
   project the mobile app uses. Deliberately *not* `NEXT_PUBLIC_`: the key belongs to the server, and the
   browser only ever talks to `/api/lead`. Set them in `.env.local` for development and in the host's
   environment for production; without them the route answers `503` and the form says so — it never reports a
-  success that stored nothing.
+  success that stored nothing. (The `NEXT_PUBLIC_SUPABASE_*` pair still works as a fallback, so an existing
+  deployment does not have to be renamed.)
+- **Two optional groups of variables**: `SMTP_USER` / `SMTP_PASS` / `LEAD_NOTIFY_EMAIL` enable the team
+  notification and the visitor's confirmation e-mail (the price PDF rides along on a "Nhận báo giá"); without
+  them nothing is mailed and the lead is still stored. `DEMO_LEAD_ORGANIZATION_ID` pins which Humora
+  organization receives the CRM row — only needed when the project holds more than one real organization.
+- **One submit writes two tables**: `submit_trial_lead()` → `trial_leads` (the trial flow, de-duplicated by
+  e-mail + topic) and `submit_demo_lead()` → `customer_leads`, which is the queue the owner reads at
+  `/customers → Yêu cầu demo`. Writing only `trial_leads` makes a submission vanish: no screen reads it.
 - **`lib/lead.ts` owns the vocabulary**: `TOPICS` in `components/contact/ContactSection.tsx` map to
   `LANDING_DEMO` / `LANDING_TRIAL` / `LANDING_QUOTE` / `LANDING_OTHER` through `leadIntentOfTopic()`, and those
   codes are what the dashboard reads to decide *how* to answer. Adding a topic means adding it in both places
