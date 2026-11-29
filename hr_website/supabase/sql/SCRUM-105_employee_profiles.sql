@@ -258,6 +258,7 @@ $$;
 --   <organization_id>/<user_id>/face-<yyyyMMddThhmmssZ>.jpg
 --   (storage.foldername(name))[1] = the organization
 --   (storage.foldername(name))[2] = the employee the face belongs to
+--   storage.filename(name)        = face-<yyyyMMddThhmmssZ>.<ext>
 drop policy if exists employee_face_photos_insert on storage.objects;
 create policy employee_face_photos_insert
   on storage.objects
@@ -266,12 +267,13 @@ create policy employee_face_photos_insert
   with check (
     bucket_id = 'employee-face-photos'
     and auth.uid() is not null
+    and array_length(storage.foldername(name), 1) = 2
     and (storage.foldername(name))[1] = public.current_organization_id()::text
     and (
       (storage.foldername(name))[2] = auth.uid()::text
       or public.is_organization_owner()
     )
-    and (storage.foldername(name))[3] like 'face-%'
+    and storage.filename(name) like 'face-%'
   );
 
 -- Read: one's own face, or any face of the organization as a manager/owner. A manager needs this one
